@@ -284,8 +284,9 @@ function updateCamera(s, v, dt) {
   v.orbit += dt * 0.18;
   const a = v.yaw + Math.PI + Math.sin(v.orbit) * 1.1;
   const dist = 10.5;
-  cam.position.set(r._pos.x + Math.sin(a) * dist, r._pos.y + 2.6 + Math.sin(v.orbit * 0.7) * 0.8, r._pos.z + Math.cos(a) * dist);
+  cam.position.set(r._pos.x + Math.sin(a) * dist, r._pos.y + 3 + Math.sin(v.orbit * 0.7) * 0.8, r._pos.z + Math.cos(a) * dist);
   cam.lookAt(r._pos.x, r._pos.y + 1.0, r._pos.z);
+  for (const c of s.cars) c.visible = c.position.distanceTo(cam.position) > 6; // no driving through the camera
   if (cam.fov !== 50) { cam.fov = 50; cam.updateProjectionMatrix(); }
   return r._pos;
 }

@@ -145,21 +145,21 @@ function makeSky(def) {
       float h3(vec3 p){ return fract(sin(dot(p, vec3(12.9898,78.233,37.719)))*43758.5453); }
       float h2(vec2 p){ p = fract(p*vec2(123.34, 345.45)); p += dot(p, p+34.345); return fract(p.x*p.y); }
       float vn(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h2(i),h2(i+vec2(1,0)),f.x), mix(h2(i+vec2(0,1)),h2(i+vec2(1,1)),f.x), f.y); }
-      float fbm(vec2 p){ float s=0., a=.5; for(int i=0;i<5;i++){ s+=a*vn(p); p=p*2.07+7.3; a*=.5; } return s; }
+      float fbm(vec2 p){ float s=0., a=.5; for(int i=0;i<4;i++){ s+=a*vn(p); p=p*2.07+7.3; a*=.42; } return s; }
       void main(){
         vec3 d = normalize(vDir); float y = d.y;
         vec3 c = y > 0.22 ? mix(mid, top, smoothstep(0.22, 0.85, y)) : mix(hor, mid, smoothstep(-0.02, 0.22, y));
         if (y < -0.02) c = mix(hor, hor*0.6, smoothstep(-0.02, -0.3, y));
         float sd = max(dot(d, sunDir), 0.);
         vec3 light = sunC * (pow(sd, 60.)*0.55*glow + pow(sd, 7.)*0.3*glow);
-        if (stars > 0.5 && y > 0.03) { vec3 q = floor(d*300.); float s = h3(q); c += vec3(step(0.996, s)) * (0.5+0.5*h3(q+1.)) * smoothstep(0.03, 0.3, y); }
+        if (stars > 0.5 && y > 0.03) { vec3 q = floor(d*620.); float s = h3(q); c += vec3(step(0.9985, s)) * 1.4 * (0.5+0.5*h3(q+1.)) * smoothstep(0.03, 0.3, y); }
         c += light + sunC * smoothstep(0.9982, 0.9988, sd) * 6.;
         // Rounded cloud banks, lit from the side of the sun.
         if (y > 0.015) {
-          vec2 p = d.xz / (y + 0.16) * 1.1;
+          vec2 p = d.xz / (y + 0.3) * vec2(1.5, 1.1);
           float n = fbm(p*1.6), lit = fbm(p*1.6 + normalize(sunDir.xz + 1e-3)*0.16);
-          float k = smoothstep(1.02 - amount, 1.2 - amount, n + 0.22);
-          vec3 cc = mix(cloudB, cloudA, smoothstep(-0.09, 0.1, n - lit + 0.03)) + light*0.8;
+          float k = smoothstep(0.98 - amount, 1.12 - amount, n + 0.16);
+          vec3 cc = mix(mix(cloudB, cloudA, .35), cloudA, smoothstep(-0.05, 0.07, n - lit + 0.02)) + light*0.8;
           c = mix(c, cc, k * smoothstep(0.015, 0.14, y) * 0.9);
         }
         gl_FragColor = vec4(c, 1.);
@@ -321,7 +321,7 @@ export function buildWorld(def, track, renderer, quality = 'high') {
       uv.set([0, s / vScale, 1, s / vScale], i * 4);
       if (i < n) {
         const a = i * 2, b = a + 1, c = a + 2, d = a + 3;
-        idx.push(a, c, b, b, c, d);
+        idx.push(a, b, c, b, d, c);
       }
     }
     const geo = new THREE.BufferGeometry();
@@ -436,17 +436,17 @@ export function buildWorld(def, track, renderer, quality = 'high') {
     }
   }
   const flat = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.85, envMapIntensity: 0.6 });
-  const cityMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.45, metalness: 0.15 });
+  const cityMat = new THREE.MeshStandardMaterial({ vertexColors: true, color: night ? '#5a5a94' : '#ffffff', roughness: 0.45, metalness: 0.15 });
   if (night) {
     // Bluish glass becomes lit windows, warm or cool by position.
     cityMat.onBeforeCompile = (sh) => {
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vW;')
-        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvW = position * 9. + instanceMatrix[3].xyz * .37;');
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvW = position * vec3(5., 7., 5.) + floor(instanceMatrix[3].xyz);');
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vW;')
         .replace('#include <emissivemap_fragment>', `
           vec3 cellId = floor(vW + 0.01); float lamp = fract(sin(dot(cellId, vec3(12.9, 78.2, 37.7))) * 43758.5);
           float glass = step(vColor.r * 1.6, vColor.b);
-          totalEmissiveRadiance += glass * step(0.45, lamp) * mix(vec3(1.5, .85, .4), vec3(.45, .9, 1.6), step(.78, lamp)) * (.35 + lamp);`);
+          totalEmissiveRadiance += glass * step(0.5, lamp) * mix(vec3(.95, .5, .2), vec3(.2, .5, 1.), step(.8, lamp)) * (lamp * 1.3 - .3);`);
     };
   }
 
@@ -494,8 +494,8 @@ export function buildWorld(def, track, renderer, quality = 'high') {
     place(id, propGeometry(id, { red: def.neon }), flat, pv.x, y, pv.z, turn, scale);
     propPrints(id).forEach((p, i) => place(id + 'print' + i, p.geometry, p.material, pv.x, y, pv.z, turn, scale));
   }
-  for (const s of [-34, -17, 0, 17, 34]) trackside('grandStandCovered', s, 1, 15, 16, Math.PI / 2);
-  for (const s of [-30, -8, 14]) trackside('pitsGarage', s, -1, 15, 15, Math.PI / 2);
+  for (const s of [-34, -17, 0, 17, 34]) trackside('grandStandCovered', s, 1, 15, 16, -Math.PI / 2);
+  for (const s of [-30, -8, 14]) trackside('pitsGarage', s, -1, 15, 15, -Math.PI / 2);
   for (const s of [46, 62]) trackside('tentLong', s, -1, 14, 7, Math.PI / 2);
   for (let i = -3; i <= 3; i++) for (const side of [-1, 1]) trackside(i % 2 ? 'flagRed' : 'flagCheckers', i * 9, side, 6.2, 5.5, 0);
   for (let s = 240; s < track.length - 100; s += 330) trackside('billboard', s, s % 660 < 330 ? 1 : -1, 12, 8, Math.PI / 2 + 0.5);

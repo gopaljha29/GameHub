@@ -68,6 +68,7 @@ export function createRenderer(canvas) {
     // beforeView runs before each view is drawn, to place its camera and sun.
     render(sceneNow, viewsNow, dt, beforeView) {
       scene = sceneNow; views = viewsNow; before = beforeView;
+      renderer.setViewport(0, 0, W, H);
       if (composer) composer.render(dt); else drawViews(null);
     },
   };

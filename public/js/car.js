@@ -26,13 +26,13 @@ function carMaterial({ paint, accent, rim, finish }) {
   }
   if (!lights) {
     const off = [0, 0, 0, 255];
-    lights = strip([off, off, off, off, off, [255, 240, 205, 255], [255, 24, 44, 255], off], true);
+    lights = strip([off, off, off, off, off, [255, 240, 205, 255], [255, 8, 20, 255], off], true);
     lights.userData = { shared: true };
   }
   const map = strip([hex(paint), hex(accent), [30, 31, 40, 255], [52, 55, 70, 255], [28, 42, 66, 255], [255, 240, 205, 255], [200, 20, 40, 255], hex(rim)], true);
   return new THREE.MeshPhysicalMaterial({
     map, vertexColors: true, roughness: 1, metalness: 1, roughnessMap: surfaces[finish], metalnessMap: surfaces[finish],
-    emissive: '#ffffff', emissiveMap: lights, emissiveIntensity: 2.6, clearcoat: coat, clearcoatRoughness: 0.08, envMapIntensity: 1.1,
+    emissive: '#ffffff', emissiveMap: lights, emissiveIntensity: 1.1, clearcoat: coat, clearcoatRoughness: 0.08, envMapIntensity: 1.1,
   });
 }
 
@@ -164,7 +164,7 @@ export function animateCar(car, { speed, steer, boost, brake = 0, roll, pitch, l
   u.wheels[0].rotation.y = u.wheels[1].rotation.y = -steer * 0.4;
   u.tilt.rotation.z = roll;
   u.tilt.rotation.x = pitch;
-  u.mat.emissiveIntensity = brake > 0.1 ? 5 : 2.4;
+  u.mat.emissiveIntensity = brake > 0.1 ? 3.5 : 1.1;
   u.shadow.visible = lift < 2;
   for (const f of u.flames) {
     f.visible = boost > 0.01;

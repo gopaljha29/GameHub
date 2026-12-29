@@ -106,12 +106,13 @@ export function carPicture(renderer, look) {
   const { scene } = showroom(renderer);
   const studio = new THREE.Scene();
   studio.environment = scene.environment;
-  const sun = new THREE.DirectionalLight('#fff', 2.6);
+  studio.environmentIntensity = 0.6;
+  const sun = new THREE.DirectionalLight('#fff', 1.5);
   sun.position.set(4, 8, 5);
   const car = makeCar(look);
   car.rotation.y = 0.75;
   studio.add(sun, car);
-  const cam = new THREE.PerspectiveCamera(22, 16 / 9, 0.1, 60);
+  const cam = new THREE.PerspectiveCamera(19, 16 / 9, 0.1, 60);
   cam.position.set(0, 4, 14); cam.lookAt(0, 0.95, 0);
   // Draw into a corner of the game canvas and copy it before the next frame.
   const w = 288, h = 162, pr = renderer.getPixelRatio(), tone = renderer.toneMapping, clear = renderer.getClearColor(new THREE.Color());
