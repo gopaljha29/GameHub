@@ -11,8 +11,10 @@ let picked = null;
 const board = { track: TRACKS[0].id, kind: '3' };
 
 export const currentPlayer = () => me;
+let userChanged = () => {};
+export const onUser = (fn) => { userChanged = fn; };
 
-async function call(path, body) {
+export async function call(path, body) {
   let res, data;
   try {
     res = await fetch('/api/' + path, body && {
@@ -41,6 +43,7 @@ function avatarImg(id, className = 'avatar') {
 }
 
 function setMe(user) {
+  if (me?.username !== user?.username) { me = user; userChanged(); }
   me = user;
   const b = $('#btn-user');
   b.replaceChildren(...(me ? [avatarImg(me.avatar), el('span', '', me.username)] : [el('span', '', 'Sign in')]));
@@ -112,10 +115,16 @@ function renderAccount() {
 }
 
 // ---------- leaderboard ----------
+// Home-built cars are stored by name, with a star in front.
+const carName = (car) => (car.startsWith('*') ? `★ ${car.slice(1)}` : CARS.find((c) => c.id === car)?.name || '');
 let boardRequest = 0;
 async function renderBoard() {
   const request = ++boardRequest;
   document.querySelectorAll('#board-tracks button').forEach((b) => b.classList.toggle('on', b.dataset.track === board.track));
+  const endurance = board.kind === 'endurance';
+  $('#board-tracks').hidden = endurance;
+  $('#board-metric').textContent = endurance ? 'Stages' : 'Time';
+  $('#board-gap').textContent = endurance ? 'Time' : 'Gap';
   document.querySelectorAll('#board-kinds button').forEach((b) => b.classList.toggle('on', b.dataset.kind === board.kind));
   const body = $('#board-table tbody');
   let data;
@@ -135,9 +144,9 @@ async function renderBoard() {
     who.append(wrap);
     tr.append(
       el('td', 'pl', ['🥇', '🥈', '🥉'][r.rank - 1] || String(r.rank)), who,
-      el('td', '', formatTime(r.ms / 1000)),
-      el('td', 'opt', r.ms === lead ? 'Leader' : `+${((r.ms - lead) / 1000).toFixed(2)}`),
-      el('td', 'opt', CARS.find((c) => c.id === r.car)?.name || ''),
+      el('td', '', endurance ? String(r.stages) : formatTime(r.ms / 1000)),
+      el('td', 'opt', endurance ? formatTime(r.ms / 1000) : r.ms === lead ? 'Leader' : `+${((r.ms - lead) / 1000).toFixed(2)}`),
+      el('td', 'opt', carName(r.car)),
       el('td', 'opt', new Date(r.at).toLocaleDateString()),
     );
     return tr;
@@ -180,6 +189,22 @@ export async function finishRace(ticket, racer, s) {
   } catch (e) { say(e.message); }
 }
 
+// Endurance: one ticket for the whole run, and every cleared stage is saved as it happens.
+export function startEndurance() {
+  return me ? call('endurance/start', {}).then((r) => r.ticket, () => null) : Promise.resolve(null);
+}
+export async function saveStage(ticket, track, racer) {
+  const out = $('#res-rank');
+  const key = (out.dataset.race = String(Math.random()));
+  const say = (text) => { if (out.dataset.race === key) out.textContent = text; };
+  const id = await ticket;
+  if (!id) { say(me ? 'This run is not being saved: the server could not be reached at the start.' : 'Sign in before a run to put it on the endurance leaderboard.'); return; }
+  try {
+    const r = await call('endurance/stage', { ticket: id, track, car: racer.car.id, timeMs: Math.round(racer.finishTime * 1000) });
+    say(`${r.stages} stage${r.stages === 1 ? '' : 's'} saved. Your best run is ${ordinal(r.rank)} of ${r.of} on the leaderboard.`);
+  } catch (e) { say(e.message); }
+}
+
 // ---------- boot ----------
 export async function initAccount(showScreen) {
   show = showScreen;
@@ -191,7 +216,7 @@ export async function initAccount(showScreen) {
     return b;
   }));
   chip('#board-tracks', 'track', TRACKS.map((t) => [t.id, t.name]), (v) => { board.track = v; });
-  chip('#board-kinds', 'kind', [['2', '2 laps'], ['3', '3 laps'], ['5', '5 laps'], ['lap', 'Best lap']], (v) => { board.kind = v; });
+  chip('#board-kinds', 'kind', [['2', '2 laps'], ['3', '3 laps'], ['5', '5 laps'], ['lap', 'Best lap'], ['endurance', 'Endurance']], (v) => { board.kind = v; });
 
   $('#btn-user').addEventListener('click', () => { mode = 'login'; show(me ? 'account' : 'auth'); });
   $('#btn-board').addEventListener('click', () => openBoard());

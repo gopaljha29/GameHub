@@ -110,3 +110,36 @@ test('repeated wrong passwords are blocked', async () => {
   for (let i = 0; i < 7; i++) codes.push((await c('login', { username: 'Max2', password: 'wrong-guess' })).status);
   assert.deepEqual(codes, [401, 401, 401, 401, 401, 401, 429]);
 });
+
+test('garage: cars are checked, saved per driver, and can set times', async () => {
+  const c = await signUp('Gus');
+  const car = { id: 'cabcdefgh', name: 'Red One', body: 'race', wheels: 'wheel-racing', spoiler: 'none', finish: 'gloss', ride: 'low', paint: '#ff3f4f', accent: '#f4f6fb', rim: '#ffd21f', tune: [2, 2, 2, 2] };
+  assert.equal((await client()('garage')).status, 401);
+  assert.deepEqual((await c('garage')).cars, []);
+  assert.deepEqual((await c('garage', { cars: [{ ...car, admin: true }] })).cars, [car]);
+  assert.deepEqual((await c('garage')).cars, [car]);
+  for (const cars of [[{ ...car, tune: [4, 4, 4, 4] }], [{ ...car, name: '<b>' }], [car, car], Array(7).fill(car), 'x']) assert.equal((await c('garage', { cars })).status, 400);
+  assert.deepEqual((await (await signUp('Hal'))('garage')).cars, []);
+});
+
+test('endurance stages need real time to pass', async () => {
+  const c = await signUp('Ida');
+  const { ticket } = await c('endurance/start', {});
+  const stage = { ticket, track: 'sunset-loop', car: 'comet', timeMs: 100000 };
+  assert.equal((await c('endurance/stage', stage)).status, 400, 'faster than real time');
+  assert.equal((await c('endurance/stage', { ...stage, timeMs: 5 })).status, 400, 'faster than the cars');
+  assert.equal((await c('race/finish', { ticket, timeMs: 1, lapMs: 1, car: 'comet' })).status, 400, 'wrong kind of ticket');
+  const d = new DatabaseSync(path.join(dir, 'game.db'));
+  d.exec('PRAGMA busy_timeout = 3000');
+  const add = d.prepare('INSERT INTO endurance (user_id, stages, time_ms, car, created_at) VALUES ((SELECT id FROM users WHERE username = ?), ?, ?, ?, 1)');
+  add.run('Ida', 3, 300000, '*Red One'); add.run('Ida', 5, 520000, 'comet'); add.run('Gus', 5, 500000, 'bolt');
+  d.close();
+  const b = await c('leaderboard?board=endurance');
+  assert.deepEqual(b.rows.map((r) => [r.rank, r.username, r.stages]), [[1, 'Gus', 5], [2, 'Ida', 5]]);
+});
+
+test('unchanged files are not sent again', async () => {
+  const a = await fetch(base + '/models/cars/race.glb');
+  assert.equal(a.headers.get('content-type'), 'model/gltf-binary');
+  assert.equal((await fetch(base + '/models/cars/race.glb', { headers: { 'If-None-Match': a.headers.get('etag') } })).status, 304);
+});

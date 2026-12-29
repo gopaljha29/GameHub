@@ -54,7 +54,10 @@ export function createHud(root, mini, player) {
       </svg>
       <div class="spd"><span class="spd-v">0</span><span class="spd-u">km/h</span></div>
       <div class="nitro"></div>
+      <div class="fuel" hidden><span>FUEL</span><i><b></b></i></div>
     </div>
+    <div class="drift"><i></i></div>
+    <div class="goal"></div>
     <div class="toasts"></div>
     <div class="center-msg"></div>
   `;
@@ -64,7 +67,7 @@ export function createHud(root, mini, player) {
     wrap, posN: q('.pos-n'), posS: q('.pos-s'), posOf: q('.pos-of'), lap: q('.lap-v'), time: q('.time-v'),
     coins: q('.coins-v'), coinBox: q('.coins'), gauge: q('.g-fg'), spd: q('.spd-v'), nitro: q('.nitro'),
     toasts: q('.toasts'), center: q('.center-msg'), lines: q('.speedlines'), mini: q('.mini'), board: q('.board'),
-    vignette: q('.vignette'),
+    vignette: q('.vignette'), fuel: q('.fuel'), fuelBar: q('.fuel b'), drift: q('.drift'), driftBar: q('.drift i'), goal: q('.goal'),
   };
   refs.ctx = refs.mini.getContext('2d');
   for (let i = 0; i < TUNE.nitroMax; i++) refs.nitro.appendChild(el('span', 'cell'));
@@ -101,6 +104,15 @@ export function updateHud(h, race, r, mini, dt, extra) {
   h.cells.forEach((c, i) => c.classList.toggle('on', i < r.nitro));
   h.nitro.classList.toggle('burn', r.boost > 0.05);
 
+  if (r.fuel !== null) {
+    h.fuel.hidden = false;
+    h.fuelBar.style.width = `${r.fuel * 100}%`;
+    h.fuel.classList.toggle('low', r.fuel < 0.25);
+  }
+  h.drift.className = `drift l${r.driftLevel}${r.drift ? ' on' : ''}`;
+  h.driftBar.style.width = `${Math.min(1, r.driftT / TUNE.driftBig) * 100}%`;
+  setText(h, 'goal', h.goal, extra?.goal || '');
+
   // Speed lines and boost tint.
   const sp = Math.max(0, (r.v - 40) / 50);
   h.lines.style.opacity = String(Math.min(0.85, sp * 0.6 + r.boost * 0.5));
@@ -126,6 +138,7 @@ export function updateHud(h, race, r, mini, dt, extra) {
     msg = c > 0 ? String(c) : 'GO!';
     cls = c > 0 ? 'count' : 'go';
   } else if (race.t < 1 && race.state === 'racing') { msg = 'GO!'; cls = 'go'; }
+  else if (r.out) { msg = 'Out of fuel'; cls = 'done'; }
   else if (r.finished) { msg = `${ordinal(r.place)} place`; cls = 'done'; }
   if (h.last.msg !== msg + cls) {
     h.center.textContent = msg;

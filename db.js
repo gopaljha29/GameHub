@@ -33,6 +33,18 @@ db.exec(`
     car TEXT NOT NULL,
     created_at INTEGER NOT NULL
   );
+  CREATE TABLE IF NOT EXISTS endurance (
+    id INTEGER PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    stages INTEGER NOT NULL,
+    time_ms INTEGER NOT NULL,
+    car TEXT NOT NULL,
+    created_at INTEGER NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS garage (
+    user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    cars TEXT NOT NULL
+  );
   CREATE INDEX IF NOT EXISTS runs_board ON runs (track, laps, time_ms);
   CREATE INDEX IF NOT EXISTS sessions_user ON sessions (user_id);
 `);

@@ -11,7 +11,8 @@ import {
   HttpError, hashPassword, verifyPassword, checkPassword,
   startSession, endSession, currentUser, limit, clearLimit,
 } from './auth.js';
-import { TRACKS, CARS } from './public/js/tracks.js';
+import { TRACKS, CARS, SERIES_LAPS } from './public/js/tracks.js';
+import { MAX_TOP, MAX_CUSTOM_CARS, cleanCar } from './public/js/parts.js';
 
 const PORT = process.env.PORT === undefined ? 8080 : Number(process.env.PORT);
 const ROOT = path.join(import.meta.dirname, 'public');
@@ -28,7 +29,7 @@ const isLocal = (ip) => net.isIPv4(ip) && local.check(ip);
 // ---------- races ----------
 // A race gets a ticket at the start. A finish needs that ticket, and its time
 // cannot be shorter than the real time since then or than the cars' top speed allows.
-const TOP_SPEED = 88 * Math.max(...CARS.map((c) => c.top)) + 5; // nitro plus slipstream, m/s
+const TOP_SPEED = 88 * Math.max(MAX_TOP, ...CARS.map((c) => c.top)) + 5; // nitro plus slipstream, m/s
 const minLapMs = Object.fromEntries(TRACKS.map((t) => {
   const len = t.points.reduce((sum, p, i) => {
     const q = t.points[(i + 1) % t.points.length];
@@ -39,7 +40,7 @@ const minLapMs = Object.fromEntries(TRACKS.map((t) => {
 const tickets = new Map();
 const TICKET_MS = 2 * 60 * MIN;
 
-function newTicket(userId, track, laps) {
+function newTicket(userId, info) {
   const now = Date.now();
   const mine = [];
   for (const [id, t] of tickets) {
@@ -48,7 +49,7 @@ function newTicket(userId, track, laps) {
   }
   if (mine.length >= 10) tickets.delete(mine[0]);
   const id = crypto.randomUUID();
-  tickets.set(id, { userId, track, laps, at: now });
+  tickets.set(id, { userId, ...info, at: now });
   return id;
 }
 
@@ -65,6 +66,29 @@ function ranking(track, board) {
     FROM best b JOIN users u ON u.id = b.user_id WHERE n = 1 ORDER BY ms, b.id
   `).all(...(lap ? [track] : [track, Number(board)]));
 }
+
+// Best endurance run of each player: most stages, then least time.
+function enduranceRanking() {
+  return db.prepare(`
+    WITH best AS (SELECT *, ROW_NUMBER() OVER (PARTITION BY user_id ORDER BY stages DESC, time_ms, id) AS n FROM endurance)
+    SELECT RANK() OVER (ORDER BY stages DESC, time_ms) AS rank, u.id AS userId, u.username, u.avatar, b.car, b.stages, b.time_ms AS ms, b.created_at AS at
+    FROM best b JOIN users u ON u.id = b.user_id WHERE n = 1 ORDER BY b.stages DESC, b.time_ms, b.id
+  `).all();
+}
+
+const garageOf = (userId) => JSON.parse(db.prepare('SELECT cars FROM garage WHERE user_id = ?').get(userId)?.cars || '[]');
+// The name to store with a result: a ready-made car's id, or '*' and the name of a home-built one.
+function carLabel(id, userId) {
+  if (CARS.some((c) => c.id === id)) return id;
+  const own = garageOf(userId).find((c) => c.id === id);
+  return own ? `*${own.name}` : null;
+}
+function myTicket(id, user, kind) {
+  const t = tickets.get(id);
+  if (!t || t.userId !== user.id || t.kind !== kind) throw new HttpError(400, 'This race is no longer open, so its time was not saved.');
+  return t;
+}
+const BAD_TIME = 'That time does not look right, so it was not saved.';
 
 // ---------- api ----------
 const publicUser = (u) => u && { username: u.username, avatar: u.avatar };
@@ -126,20 +150,19 @@ const routes = {
   'POST /api/race/start': ({ body, user }) => {
     need(user);
     if (!LAPS.includes(body.laps)) throw new HttpError(400, 'Unknown lap count.');
-    return { ticket: newTicket(user.id, needTrack(body.track), body.laps) };
+    return { ticket: newTicket(user.id, { kind: 'race', track: needTrack(body.track), laps: body.laps }) };
   },
 
   'POST /api/race/finish': ({ body, user }) => {
     need(user);
-    const t = tickets.get(body.ticket);
-    if (!t || t.userId !== user.id) throw new HttpError(400, 'This race is no longer open, so its time was not saved.');
+    const t = myTicket(body.ticket, user, 'race');
     tickets.delete(body.ticket); // one finish per race
-    const { timeMs, lapMs, car } = body;
+    const { timeMs, lapMs } = body, car = carLabel(body.car, user.id);
     const elapsed = Date.now() - t.at;
-    const valid = Number.isInteger(timeMs) && Number.isInteger(lapMs) && CARS.some((c) => c.id === car)
+    const valid = Number.isInteger(timeMs) && Number.isInteger(lapMs) && car
       && elapsed <= TICKET_MS && timeMs <= elapsed
       && lapMs >= minLapMs[t.track] && lapMs * t.laps <= timeMs + t.laps;
-    if (!valid) throw new HttpError(400, 'That time does not look right, so it was not saved.');
+    if (!valid) throw new HttpError(400, BAD_TIME);
     const old = db.prepare('SELECT MIN(time_ms) AS ms FROM runs WHERE user_id = ? AND track = ? AND laps = ?').get(user.id, t.track, t.laps).ms;
     db.prepare('INSERT INTO runs (user_id, track, laps, time_ms, lap_ms, car, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
       .run(user.id, t.track, t.laps, timeMs, lapMs, car, Date.now());
@@ -147,11 +170,36 @@ const routes = {
     return { best: old === null || timeMs < old, rank: rows.find((r) => r.userId === user.id).rank, of: rows.length };
   },
 
+  // One ticket covers a whole endurance run. Each cleared stage is checked against
+  // the real time since the stage before it, then added to the run's row.
+  'POST /api/endurance/start': ({ user }) => { need(user); return { ticket: newTicket(user.id, { kind: 'endurance', stages: 0, timeMs: 0, row: null }) }; },
+
+  'POST /api/endurance/stage': ({ body, user }) => {
+    need(user);
+    const t = myTicket(body.ticket, user, 'endurance');
+    const { timeMs } = body, car = carLabel(body.car, user.id), elapsed = Date.now() - t.at;
+    if (!Number.isInteger(timeMs) || !car || elapsed > TICKET_MS || timeMs > elapsed || timeMs < minLapMs[needTrack(body.track)] * SERIES_LAPS) throw new HttpError(400, BAD_TIME);
+    t.at = Date.now(); t.stages++; t.timeMs += timeMs;
+    if (t.row) db.prepare('UPDATE endurance SET stages = ?, time_ms = ? WHERE id = ?').run(t.stages, t.timeMs, t.row);
+    else t.row = db.prepare('INSERT INTO endurance (user_id, stages, time_ms, car, created_at) VALUES (?, ?, ?, ?, ?) RETURNING id').get(user.id, t.stages, t.timeMs, car, t.at).id;
+    const rows = enduranceRanking();
+    return { stages: t.stages, rank: rows.find((r) => r.userId === user.id).rank, of: rows.length };
+  },
+
+  'GET /api/garage': ({ user }) => ({ cars: garageOf(need(user).id) }),
+  'POST /api/garage': ({ body, user }) => {
+    need(user);
+    const cars = Array.isArray(body.cars) && body.cars.length <= MAX_CUSTOM_CARS ? body.cars.map(cleanCar) : [null];
+    if (cars.includes(null) || new Set(cars.map((c) => c.id)).size !== cars.length) throw new HttpError(400, 'That car cannot be saved.');
+    db.prepare('INSERT INTO garage (user_id, cars) VALUES (?, ?) ON CONFLICT (user_id) DO UPDATE SET cars = excluded.cars').run(user.id, JSON.stringify(cars));
+    return { cars };
+  },
+
   'GET /api/leaderboard': ({ url, user }) => {
-    const track = needTrack(url.searchParams.get('track'));
     const board = url.searchParams.get('board');
-    if (board !== 'lap' && !LAPS.includes(Number(board))) throw new HttpError(400, 'Unknown board.');
-    const all = ranking(track, board).map(({ userId, ...r }) => ({ ...r, me: userId === user?.id }));
+    const track = board === 'endurance' ? null : needTrack(url.searchParams.get('track'));
+    if (track && board !== 'lap' && !LAPS.includes(Number(board))) throw new HttpError(400, 'Unknown board.');
+    const all = (track ? ranking(track, board) : enduranceRanking()).map(({ userId, ...r }) => ({ ...r, me: userId === user?.id }));
     return { rows: all.slice(0, 20), me: all.find((r) => r.me) || null, players: all.length };
   },
 };
@@ -204,16 +252,17 @@ async function api(req, res, url) {
 const TYPES = {
   '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
   '.json': 'application/json; charset=utf-8', '.gif': 'image/gif',
+  '.png': 'image/png', '.webp': 'image/webp', '.glb': 'model/gltf-binary', '.gltf': 'model/gltf+json', '.bin': 'application/octet-stream', '.txt': 'text/plain; charset=utf-8',
 };
 
-// Scripts may come only from this server (three.js 0.160.0 is in public/vendor).
+// Scripts may come only from this server (the libraries are in public/vendor).
 // The inline import map is allowed by its hash.
 function csp(html) {
   const map = /<script type="importmap">([\s\S]*?)<\/script>/.exec(html.replace(/\r\n?/g, '\n'))[1];
   const hash = crypto.createHash('sha256').update(map).digest('base64');
   return [
     "default-src 'none'", `script-src 'self' 'sha256-${hash}'`,
-    "style-src 'self' 'unsafe-inline'", "img-src 'self' data: blob:", "media-src 'self' blob:", "connect-src 'self'",
+    "style-src 'self' 'unsafe-inline'", "img-src 'self' data: blob:", "media-src 'self' blob:", "connect-src 'self' blob: data:",
     "base-uri 'none'", "form-action 'self'", "frame-ancestors 'none'",
   ].join('; ');
 }
@@ -227,6 +276,17 @@ function file(req, res, url) {
   if (name.endsWith('/')) name += 'index.html';
   const full = path.join(ROOT, name);
   if (!full.startsWith(ROOT + path.sep)) return fail(403);
+  fs.stat(full, (err, stat) => {
+    if (err || !stat.isFile()) return fail(404);
+    // Browsers keep a copy and ask if it is still current, which saves phones the download.
+    const etag = `"${stat.size.toString(36)}-${Math.round(stat.mtimeMs).toString(36)}"`;
+    if (req.headers['if-none-match'] === etag) { res.writeHead(304, { ETag: etag, 'Cache-Control': 'no-cache' }); return res.end(); }
+    res.setHeader('ETag', etag);
+    sendFile(req, res, full, fail);
+  });
+}
+
+function sendFile(req, res, full, fail) {
   fs.readFile(full, (err, data) => {
     if (err) return fail(404);
     const ext = path.extname(full);

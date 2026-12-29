@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Couch Arcade: Sunline Rush</title>
-<meta name="claude:search" content="Couch Arcade game hub with Sunline Rush, an original 3D arcade racer for the browser: 3 coastal tracks, AI rivals, nitro, takedowns, keyboard and controller, 2 to 4 player split screen">
+<meta name="claude:search" content="Couch Arcade game hub with Sunline Rush, an original 3D arcade racer for the browser: 6 tracks, endurance and tournament modes, a car builder, AI rivals, nitro, takedowns, keyboard and controller, 2 to 4 player split screen">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="stylesheet" href="css/app.css">
 <script type="importmap">
@@ -25,7 +25,7 @@
   <button class="tb tb-nitro" aria-label="Nitro">NITRO</button>
   <button class="tb tb-pause" aria-label="Pause">❚❚</button>
   <button class="tb tb-horn" aria-label="Horn">HORN</button>
-  <div class="touch-hint">The car drives itself. Hold the left or right side to steer.</div>
+  <div class="touch-hint">The car drives itself. Hold the left or right side to steer. Tap Brake while steering to drift.</div>
 </div>
 
 <div id="ui">
@@ -37,15 +37,16 @@
     <div class="home-main">
       <div class="kicker">Featured game</div>
       <h1>Sunline Rush</h1>
-      <p class="lede">Neon-lit arcade racing on the Coral Coast. Boost, draft and knock rivals off the road, alone or with up to four friends on one screen.</p>
+      <p class="lede">Arcade racing from sunset beach to snowy pass. Build your own car, drift, boost and knock rivals off the road, alone or with friends on one screen.</p>
       <div class="cta">
         <button class="btn primary default" id="btn-play" data-nav>Play local</button>
+        <button class="btn" id="btn-garage" data-nav>Garage</button>
         <button class="btn" id="btn-board" data-nav>Leaderboard</button>
         <button class="btn" id="btn-online" data-nav>Online room</button>
         <button class="btn ghost" id="btn-settings" data-nav>Settings</button>
       </div>
       <div class="feature-row">
-        <span>3 tracks</span><span>8 cars</span><span>Takedowns</span><span>Split screen 1 to 4</span><span>Keyboard and controller</span>
+        <span>6 tracks</span><span>4 modes</span><span>Build your own car</span><span>Split screen 1 to 4</span><span>Keyboard and controller</span>
       </div>
     </div>
     <div class="games">
@@ -74,11 +75,23 @@
     </div>
   </section>
 
+  <!-- Mode select -->
+  <section id="s-modes" class="screen">
+    <div class="panel wide">
+      <div class="panel-head">
+        <div><div class="kicker">Sunline Rush</div><h2>Pick a mode</h2></div>
+        <div class="laps"><span>Rivals</span><div id="diff-chips" class="chips"><button data-diff="easy" data-nav>Easy</button><button data-diff="normal" data-nav>Normal</button><button data-diff="hard" data-nav>Hard</button></div></div>
+      </div>
+      <div id="mode-cards" class="mode-cards"></div>
+      <div class="panel-foot"><button class="btn ghost" id="modes-back" data-nav data-back>Back</button></div>
+    </div>
+  </section>
+
   <!-- Track select -->
   <section id="s-tracks" class="screen">
     <div class="panel wide">
       <div class="panel-head">
-        <div><div class="kicker">Coral Coast</div><h2>Pick a track</h2></div>
+        <div><div class="kicker" id="tracks-mode"></div><h2>Pick a track</h2></div>
         <div class="laps"><span>Laps</span><div id="laps-chips" class="chips"><button data-laps="2" data-nav>2</button><button data-laps="3" data-nav>3</button><button data-laps="5" data-nav>5</button></div></div>
       </div>
       <div id="track-cards" class="track-cards"></div>
@@ -92,18 +105,36 @@
 
   <!-- Car select -->
   <section id="s-cars" class="screen">
-    <div class="panel wide">
+    <div class="turn-area"></div>
+    <div class="panel dock" id="cars-dock">
       <div class="panel-head">
-        <div><div class="kicker" id="cars-who">Garage</div><h2>Pick your car</h2></div>
-        <div class="laps"><span>Paint</span><div id="paint-chips" class="chips paints"></div></div>
+        <div><div class="kicker" id="cars-who">Garage</div><h2 id="cars-name"></h2></div>
+        <div class="laps" id="paint-row"><span>Paint</span><div id="paint-chips" class="chips paints"></div></div>
       </div>
       <div id="car-cards" class="car-cards"></div>
       <div class="panel-foot">
         <button class="btn ghost" id="cars-back" data-nav data-back>Back</button>
-        <button class="btn" id="cars-horn" data-nav>Try the horn</button>
+        <button class="btn" id="cars-horn" data-nav>Horn</button>
+        <button class="btn" id="cars-edit" data-nav>Edit car</button>
         <button class="btn primary" id="cars-go" data-nav>Choose track</button>
       </div>
     </div>
+  </section>
+
+  <!-- Car builder -->
+  <section id="s-build" class="screen">
+    <div class="turn-area"></div>
+    <form class="panel side" id="build-form">
+      <div class="kicker">Car builder</div>
+      <label class="field">Name<input id="build-name" class="default" data-nav maxlength="16" autocomplete="off" spellcheck="false"></label>
+      <div id="build-parts"></div>
+      <p class="note msg" id="build-msg" role="alert"></p>
+      <div class="panel-foot">
+        <button type="button" class="btn ghost" id="build-back" data-nav data-back>Back</button>
+        <button type="button" class="btn" id="build-delete" data-nav>Delete</button>
+        <button type="submit" class="btn primary" data-nav>Save car</button>
+      </div>
+    </form>
   </section>
 
   <!-- Online -->
@@ -172,7 +203,7 @@
       </div>
       <div id="board-tracks" class="chips"></div>
       <table id="board-table" class="times" hidden>
-        <thead><tr><th>#</th><th>Driver</th><th>Time</th><th class="opt">Gap</th><th class="opt">Car</th><th class="opt">Date</th></tr></thead>
+        <thead><tr><th>#</th><th>Driver</th><th id="board-metric">Time</th><th class="opt" id="board-gap">Gap</th><th class="opt">Car</th><th class="opt">Date</th></tr></thead>
         <tbody></tbody>
       </table>
       <p class="note msg" id="board-note" role="status"></p>
@@ -201,6 +232,7 @@
         <div><b>Keyboard 1</b><span>W drive · S brake · A/D steer · Space nitro · E horn</span></div>
         <div><b>Keyboard 2</b><span>↑ drive · ↓ brake · ←/→ steer · Right Shift nitro · . horn</span></div>
         <div><b>Controller</b><span>RT or A drive · LT or X brake · stick steer · B or RB nitro · Y horn · Start pause</span></div>
+        <div><b>Drift</b><span>Brake while steering into a bend, hold it, then let go of the wheel for a boost</span></div>
         <div><b>Pause</b><span>Esc or P</span></div>
       </div>
       <div class="panel-foot">
@@ -227,9 +259,10 @@
       <div class="kicker" id="res-sub"></div>
       <h2 id="res-title">Results</h2>
       <table id="res-table" class="times">
-        <thead><tr><th>#</th><th>Driver</th><th>Time</th><th>Best lap</th><th>Coins</th><th>Takedowns</th></tr></thead>
+        <thead><tr><th>#</th><th>Driver</th><th>Time</th><th>Best lap</th><th>Coins</th><th id="res-last">Takedowns</th></tr></thead>
         <tbody></tbody>
       </table>
+      <p class="note" id="res-note"></p>
       <p class="note" id="res-rank" role="status"></p>
       <div class="panel-foot">
         <button class="btn ghost" id="res-hub" data-nav data-back>Hub</button>
@@ -241,7 +274,7 @@
   </section>
 </div>
 
-<div id="loading" hidden><div class="spinner"></div><div id="loading-text">Building the track</div></div>
+<div id="loading"><div class="spinner"></div><div id="loading-text">Loading the game</div></div>
 <div id="nogl" hidden><div class="panel"><h2>3D isn't available</h2><p>This browser couldn't start WebGL, which the game needs. Try a recent Chrome, Edge or Firefox on a computer.</p></div></div>
 
 <script type="module" src="js/main.js"></script>

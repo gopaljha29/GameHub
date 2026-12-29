@@ -132,7 +132,7 @@ export function deviceLabel(d) {
 
 export function deviceHint(d) {
   if (!d) return '';
-  if (d.type === 'touch') return 'Auto drive · hold left or right to steer';
+  if (d.type === 'touch') return 'Auto drive · hold left or right to steer · add Brake to drift';
   if (d.type === 'pad') return 'RT drive · LT brake · B nitro · Y horn';
   if (d.scheme === 'wasd') return 'W drive · S brake · A/D steer · Space nitro · E horn';
   if (d.scheme === 'arrows') return '↑ drive · ↓ brake · ←/→ steer · Right Shift nitro · . horn';

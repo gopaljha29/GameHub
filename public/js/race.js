@@ -7,8 +7,13 @@ export const TUNE = {
   vmax: 68, vboost: 88, acc: 26, boostAcc: 40, brake: 40, drag: 5,
   offVmax: 32, steer: 34, drift: 0.5, latDamp: 4,
   boostTime: 2.6, nitroMax: 4, nitroStart: 2,
-  carLen: 4.6, carWid: 1.95,
+  carLen: 4.6, carWid: 2.1,
+  // Drifting: brake into a bend while steering. A longer drift gives a bigger boost.
+  driftMinV: 30, driftTurn: 1.35, driftSmall: 0.7, driftBig: 1.6,
+  // Endurance: a full tank at full throttle lasts this many meters, a can refills part of it.
+  tank: 3600, can: 0.3,
 };
+export const DIFFICULTY = { easy: 0.93, normal: 1, hard: 1.05 };
 const LAPS = 3;
 
 function rand(a, b) { return a + Math.random() * (b - a); }
@@ -16,12 +21,9 @@ function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
 
 export function createRace(track, humans, opts = {}) {
   const laps = opts.laps || LAPS;
-  const total = 8;
+  const total = opts.solo ? humans.length : 8;
   const racers = [];
-  const aiNames = RIVAL_NAMES.slice();
-  const humanColors = [0, 1, 3, 4];
-  const usedColors = new Set(humans.map((h, i) => humanColors[i]));
-  const aiColors = CAR_COLORS.map((c, i) => i).filter((i) => !usedColors.has(i));
+  const rivals = opts.rivals || makeRivals(humans.length); // a series keeps the same rivals
   // Grid order: a few rivals ahead of the players, the rest behind.
   const order = [];
   const ahead = Math.min(3, total - humans.length);
@@ -36,20 +38,21 @@ export function createRace(track, humans, opts = {}) {
       id: slot,
       human: !o.ai,
       playerIndex: o.ai ? -1 : o.i,
-      name: o.ai ? aiNames[ai] : `P${o.i + 1}`,
-      color: CAR_COLORS[o.ai ? aiColors[ai % aiColors.length] : humanColors[o.i]].paint,
+      name: o.ai ? rivals[ai].name : `P${o.i + 1}`,
+      color: o.ai ? rivals[ai].color : o.h.color,
       d: -10 - row * 9,
       x: slot % 2 === 0 ? -3.6 : 3.6,
       v: 0, vl: 0, steer: 0, boost: 0, boostT: 0,
       nitro: TUNE.nitroStart, coins: 0, takedowns: 0,
-      skill: o.ai ? rand(0.95, 1.02) - ai * 0.005 : 1,
+      skill: o.ai ? (rand(0.95, 1.02) - ai * 0.005) * (opts.skill || 1) : 1,
       laneT: o.ai ? rand(-4, 4) : 0, laneTimer: rand(2, 6),
       wipe: null, ghost: 0, draft: 0, offroad: false, scrape: 0,
       lap: 1, lapStart: 0, bestLap: Infinity, lastLap: 0,
       finished: false, finishTime: 0, place: slot + 1,
-      events: [], throttleAt: -1, y: 0, rot: { x: 0, y: 0, z: 0 },
+      fuel: opts.fuel && !o.ai ? 1 : null, out: false, drift: 0, driftT: 0, driftLevel: 0, driftAngle: 0,
+      drifts: 0, events: [], throttleAt: -1, y: 0, rot: { x: 0, y: 0, z: 0 },
     };
-    r.car = o.ai ? CARS[Math.floor(Math.random() * 4)] : (o.h && o.h.car) || CARS[0];
+    r.car = o.ai ? rivals[ai].car : o.h.car || CARS[0];
     if (o.ai) ai++;
     racers.push(r);
   });
@@ -64,11 +67,18 @@ export function createRace(track, humans, opts = {}) {
     pickups.push({ type: 'nitro', s, x: rand(-5, 5), taken: 0 });
   }
 
+  if (opts.fuel) for (let s = 260, i = 0; s < L - 100; s += L / (opts.cans || 4), i++) pickups.push({ type: 'fuel', s, x: [-4.5, 0, 4.5][Math.floor(Math.random() * 3)], taken: 0 });
+
   return {
     track, racers, laps, pickups,
     state: 'countdown', t: 0, countdown: 3.6, finishOrder: [], endTimer: 0,
     toasts: [],
   };
+}
+
+export function makeRivals(humans = 1) {
+  const pool = CARS.filter((c) => !c.special);
+  return RIVAL_NAMES.slice(0, 8 - humans).map((name, i) => ({ name, color: CAR_COLORS[(i + 1) % CAR_COLORS.length].paint, car: pool[(i * 3 + 1) % pool.length] }));
 }
 
 function toast(race, r, text, kind = 'good') {
@@ -86,7 +96,7 @@ function startWipe(race, victim, attacker, side) {
     wz: side ? rand(6, 10) * Math.sign(attacker.x - victim.x || 1) : rand(-3, 3),
     slide: side ? Math.sign(victim.x - attacker.x || 1) * rand(4, 8) : rand(-3, 3),
   };
-  victim.boost = 0;
+  victim.boost = victim.drift = victim.driftT = 0;
   attacker.takedowns++;
   attacker.coins += 10;
   attacker.nitro = Math.min(TUNE.nitroMax, attacker.nitro + 1);
@@ -135,7 +145,7 @@ function aiInput(race, r, dt) {
     const lead = Math.max(...humans.map((h) => h.d));
     const tail = Math.min(...humans.map((h) => h.d));
     const gap = r.d - (lead + tail) / 2;
-    r.rubber = clamp(1 - gap / 1400, 0.88, 1.12);
+    r.rubber = clamp(1 - gap / 1600, 0.9, 1.08);
   }
   let vt = Math.min(TUNE.vmax * (r.car ? r.car.top : 1) * r.skill * r.rubber, Math.sqrt(grip / Math.max(k, 1e-4)));
   r.laneTimer -= dt;
@@ -192,7 +202,7 @@ export function stepRace(race, inputs, dt) {
   }
 
   for (const r of race.racers) {
-    if (r.finished && r.human) { r.v *= Math.exp(-0.8 * dt); }
+    if (r.finished && r.human) { r.v *= Math.exp(-0.8 * dt); r.drift = 0; }
     r.ghost = Math.max(0, r.ghost - dt);
     if (r.wipe) { updateWipe(r, dt, track); r.d += r.v * dt; continue; }
 
@@ -205,7 +215,10 @@ export function stepRace(race, inputs, dt) {
     const hw = track.halfWidth;
     r.offroad = Math.abs(r.x) > hw + 0.6;
 
-    if (inp.nitro && r.nitro > 0 && r.boostT <= 0) {
+    if (r.fuel !== null && !r.finished) useFuel(race, r, inp, dt);
+    if (r.human) drift(race, r, inp, dt);
+
+    if (inp.nitro && r.nitro > 0 && r.boostT <= 0 && r.fuel !== 0) {
       r.nitro--; r.boostT = TUNE.boostTime;
       toast(race, r, 'Nitro!', 'cool');
     }
@@ -233,10 +246,11 @@ export function stepRace(race, inputs, dt) {
       if (k > 1e-4) vmax = Math.min(vmax, Math.sqrt((TUNE.steer * st.grip * 0.8) / (TUNE.drift * k)));
     }
     const acc = (r.boost > 0 ? TUNE.boostAcc : TUNE.acc) * st.acc;
-    const th = inp.throttle || 0;
+    const th = r.fuel === 0 ? 0 : r.drift ? 1 : inp.throttle || 0;
     if (th > 0 && r.v < vmax) r.v += acc * th * (1 - r.v / (vmax + 8)) * dt;
     if (r.v > vmax) r.v -= (r.offroad ? 40 : 12) * dt;
-    r.v -= (inp.brake || 0) * TUNE.brake * dt;
+    r.braking = r.drift ? 0 : inp.brake || 0;
+    r.v -= r.braking * TUNE.brake * dt;
     r.v -= TUNE.drag * (th > 0 ? 0 : 1) * dt;
     r.v -= fr.grade * 9 * dt; // hills
     r.v = Math.max(0, r.v);
@@ -245,7 +259,7 @@ export function stepRace(race, inputs, dt) {
     if (r.human) {
       const want = clamp(inp.steer || 0, -1, 1);
       r.steer += (want - r.steer) * Math.min(1, dt * 10);
-      const auth = Math.min(1, 0.35 + r.v / 30);
+      const auth = Math.min(1, 0.35 + r.v / 30) * (r.drift ? TUNE.driftTurn : 1);
       r.vl += (r.steer * TUNE.steer * st.grip * auth - TUNE.drift * r.v * r.v * fr.kappa - TUNE.latDamp * r.vl) * dt;
     } else {
       r.vl += (inp.steerAI - r.vl) * Math.min(1, dt * 4);
@@ -293,6 +307,42 @@ export function stepRace(race, inputs, dt) {
     race.endTimer -= dt;
     if (race.endTimer <= 0) race.state = 'done';
   }
+}
+
+// Fuel burns with speed, and faster on nitro. An empty car rolls to a stop and is out.
+function useFuel(race, r, inp, dt) {
+  if (r.fuel > 0) {
+    const pedal = r.drift ? 1 : inp.throttle || 0;
+    const was = r.fuel;
+    r.fuel = Math.max(0, r.fuel - (r.v * dt * (0.25 + 0.75 * pedal) * (r.boostT > 0 ? 1.6 : 1)) / TUNE.tank);
+    if (was > 0.25 && r.fuel <= 0.25) toast(race, r, 'Low fuel!', 'bad');
+    if (r.fuel === 0) { r.boostT = 0; toast(race, r, 'Out of fuel!', 'bad'); }
+  } else if (r.v < 1.5) {
+    r.out = r.finished = true;
+    r.finishTime = Infinity;
+  }
+}
+
+function drift(race, r, inp, dt) {
+  const steer = inp.steer || 0;
+  if (!r.drift) {
+    if ((inp.brake || 0) > 0.5 && Math.abs(steer) > 0.5 && r.v > TUNE.driftMinV && !r.offroad && !r.finished) {
+      r.drift = Math.sign(steer); r.driftT = 0; r.driftLevel = 0;
+    }
+  } else if (r.offroad || r.finished || r.v < TUNE.driftMinV * 0.7) {
+    r.drift = 0; r.driftLevel = 0;
+  } else if (steer * r.drift < 0.2) { // let go of the wheel to cash in
+    if (r.driftLevel) {
+      r.boostT = Math.max(r.boostT, r.driftLevel === 2 ? 1.5 : 0.75);
+      toast(race, r, r.driftLevel === 2 ? 'Super drift!' : 'Drift boost!', r.driftLevel === 2 ? 'hot' : 'cool');
+      if (r.driftLevel === 2 && r.nitro < TUNE.nitroMax && ++r.drifts % 3 === 0) { r.nitro++; toast(race, r, '+1 nitro', 'cool'); }
+    }
+    r.drift = 0; r.driftLevel = 0;
+  } else {
+    r.driftT += dt;
+    r.driftLevel = r.driftT > TUNE.driftBig ? 2 : r.driftT > TUNE.driftSmall ? 1 : 0;
+  }
+  r.driftAngle += (r.drift * 0.42 - r.driftAngle) * Math.min(1, dt * 7);
 }
 
 function wrapDiff(ds, L) {
@@ -356,8 +406,10 @@ function takePickups(race, dt) {
       if (r.wipe) continue;
       const ds = wrapDiff(p.s - r.d, L);
       if (Math.abs(ds) < 2.6 && Math.abs(p.x - r.x) < 1.8) {
-        p.taken = p.type === 'coin' ? 8 : 12;
+        if (p.type === 'fuel' && !r.human) continue;
+        p.taken = p.type === 'coin' ? 8 : p.type === 'fuel' ? 6 : 12;
         if (p.type === 'coin') { r.coins++; if (r.human) r.coinFlash = 0.3; }
+        else if (p.type === 'fuel') { r.fuel = Math.min(1, r.fuel + TUNE.can); toast(race, r, 'Fuel up!', 'good'); }
         else if (r.nitro < TUNE.nitroMax) { r.nitro++; toast(race, r, '+1 nitro', 'cool'); }
         break;
       }
@@ -368,6 +420,8 @@ function takePickups(race, dt) {
 
 function placeRacers(race) {
   const sorted = race.racers.slice().sort((a, b) => {
+    if (a.out !== b.out) return a.out ? 1 : -1; // out of fuel counts as last
+    if (a.out) return b.d - a.d;
     if (a.finished && b.finished) return a.finishTime - b.finishTime;
     if (a.finished) return -1;
     if (b.finished) return 1;
