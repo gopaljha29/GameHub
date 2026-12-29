@@ -32,6 +32,15 @@ test('every track can be finished, at a sensible pace', () => {
   }
 });
 
+test('on touch, the car stays on the road by itself', () => {
+  for (const track of tracks) {
+    const race = createRace(track, human(), { laps: 2, solo: true });
+    let off = 0;
+    const r = drive(race, { input: () => ({ auto: true, steer: 0 }), each: (o) => { if (o.offroad) off++; } });
+    assert.ok(r.finished && off < 60, `${track.def.id}: ${off} steps off the road`);
+  }
+});
+
 test('fuel: cans are needed, and an empty tank ends the race', () => {
   const dry = createRace(tracks[0], human(), { laps: 5, fuel: true });
   dry.pickups.length = 0;

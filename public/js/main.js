@@ -487,6 +487,7 @@ function startGarage() {
   app.pick = 0;
   app.players.forEach((p) => { if (!p.car) setCar(p, (p.index === 0 && allCars().find((c) => c.id === settings.car)) || CARS[p.index % 4]); });
   show('cars');
+  focusCar();
 }
 function pickingPlayer() { return app.players[app.pick] || app.players[0]; }
 function renderCars() {

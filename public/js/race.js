@@ -11,9 +11,9 @@ export const TUNE = {
   // Drifting: brake into a bend while steering. A longer drift gives a bigger boost.
   driftMinV: 30, driftTurn: 1.35, driftSmall: 0.7, driftBig: 1.6,
   // Endurance: a full tank at full throttle lasts this many meters, a can refills part of it.
-  tank: 3600, can: 0.3,
+  tank: 4300, can: 0.4,
 };
-export const DIFFICULTY = { easy: 0.93, normal: 1, hard: 1.05 };
+export const DIFFICULTY = { easy: 0.99, normal: 1.05, hard: 1.1 };
 const LAPS = 3;
 
 function rand(a, b) { return a + Math.random() * (b - a); }
@@ -257,7 +257,10 @@ export function stepRace(race, inputs, dt) {
 
     // Lateral motion: steering against the push of the bend.
     if (r.human) {
-      const want = clamp(inp.steer || 0, -1, 1);
+      // On touch, a car left alone follows the bend and drifts back onto the road.
+      const hold = inp.auto && !inp.steer && !r.finished;
+      const back = Math.max(0, Math.abs(r.x) - hw + 2.5) * Math.sign(r.x);
+      const want = clamp(hold ? (TUNE.drift * r.v * r.v * fr.kappa - back * 5 - r.vl * 2) / (TUNE.steer * st.grip) : inp.steer || 0, -1, 1);
       r.steer += (want - r.steer) * Math.min(1, dt * 10);
       const auth = Math.min(1, 0.35 + r.v / 30) * (r.drift ? TUNE.driftTurn : 1);
       r.vl += (r.steer * TUNE.steer * st.grip * auth - TUNE.drift * r.v * r.v * fr.kappa - TUNE.latDamp * r.vl) * dt;
@@ -266,7 +269,7 @@ export function stepRace(race, inputs, dt) {
       r.steer = clamp(r.vl / 8, -1, 1);
     }
     r.x += r.vl * dt;
-    const wall = hw + 4.5;
+    const wall = hw + 3.8; // keeps the car's side off the barrier
     if (Math.abs(r.x) > wall) {
       r.x = Math.sign(r.x) * wall;
       if (Math.abs(r.vl) > 2) { r.v *= 0.9; r.scrape = 0.4; }

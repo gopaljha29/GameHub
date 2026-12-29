@@ -214,7 +214,7 @@ html, body, #game { touch-action: none; overscroll-behavior: none; -webkit-user-
 .panel { touch-action: pan-y; }
 #touch { position: fixed; inset: 0; display: none; z-index: 5; }
 body[data-screen="race"] #touch.active { display: block; }
-.tz { position: absolute; top: 18%; bottom: 0; width: 50%; display: flex; align-items: flex-end; padding-bottom: 150px; }
+.tz { position: absolute; top: 18%; bottom: 0; width: 50%; display: flex; align-items: flex-end; padding-bottom: 214px; }
 .tz-left { left: 0; justify-content: flex-start; padding-left: 26px; }
 .tz-right { right: 0; justify-content: flex-end; padding-right: 26px; }
 .tz span { font-size: 34px; width: 64px; height: 64px; display: grid; place-items: center; border-radius: 50%;
@@ -297,6 +297,7 @@ body.touch .player-tag { display: none; }
   .mini { top: calc(96 * var(--u)); width: calc(130 * var(--u)); height: calc(130 * var(--u)); }
   .board { display: none; }
   .toasts { top: 24%; }
+  .spd { top: calc(42 * var(--u)); }
   .center-msg { top: 30%; }
   .home-shade { background: linear-gradient(0deg, rgba(8,6,26,.92) 0%, rgba(8,6,26,.6) 55%, rgba(8,6,26,.15) 100%); }
   #s-home { justify-content: flex-end; padding-bottom: 40px; }

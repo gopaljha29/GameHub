@@ -32,10 +32,10 @@ export function newRun(mode, { track = 0, laps = 3, difficulty = 'normal', human
 // The track and rules for the race that is up next.
 export function nextRace(run) {
   let skill = DIFFICULTY[run.difficulty];
-  if (run.mode === 'endurance') skill = Math.min(1.1, skill * (0.95 + run.stage * 0.01));
+  if (run.mode === 'endurance') skill = Math.min(1.16, skill * (0.94 + run.stage * 0.01));
   return {
     track: run.tracks[(run.stage - 1) % run.tracks.length],
-    opts: { laps: run.laps, skill, fuel: run.mode === 'endurance', cans: run.stage > 5 ? 3 : 4, solo: run.mode === 'trial', rivals: run.rivals },
+    opts: { laps: run.laps, skill, fuel: run.mode === 'endurance', cans: run.stage > 8 ? 5 : 6, solo: run.mode === 'trial', rivals: run.rivals },
   };
 }
 

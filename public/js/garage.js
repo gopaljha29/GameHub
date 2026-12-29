@@ -114,21 +114,23 @@ export function carPicture(renderer, look) {
   studio.add(sun, car);
   const cam = new THREE.PerspectiveCamera(19, 16 / 9, 0.1, 60);
   cam.position.set(0, 4, 14); cam.lookAt(0, 0.95, 0);
-  // Draw into a corner of the game canvas and copy it before the next frame.
-  const w = 288, h = 162, pr = renderer.getPixelRatio(), tone = renderer.toneMapping, clear = renderer.getClearColor(new THREE.Color());
+  // Draw on the game canvas at picture size and copy it before the next frame.
+  const w = 288, h = 162, pr = renderer.getPixelRatio(), size = renderer.getSize(new THREE.Vector2());
+  const tone = renderer.toneMapping, clear = renderer.getClearColor(new THREE.Color());
+  renderer.setPixelRatio(1);
+  renderer.setSize(w, h, false);
   renderer.setRenderTarget(null);
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.setClearColor('#2b2458');
-  renderer.setScissorTest(true);
-  renderer.setViewport(0, 0, w / pr, h / pr); renderer.setScissor(0, 0, w / pr, h / pr);
   renderer.clear();
   renderer.render(studio, cam);
   const cv = document.createElement('canvas');
   cv.width = w; cv.height = h;
-  cv.getContext('2d').drawImage(renderer.domElement, 0, renderer.domElement.height - h, w, h, 0, 0, w, h);
-  renderer.setScissorTest(false);
+  cv.getContext('2d').drawImage(renderer.domElement, 0, 0);
   renderer.toneMapping = tone;
   renderer.setClearColor(clear);
+  renderer.setPixelRatio(pr);
+  renderer.setSize(size.x, size.y, false);
   disposeCar(car);
   sun.dispose();
   const url = cv.toDataURL('image/webp', 0.85);
