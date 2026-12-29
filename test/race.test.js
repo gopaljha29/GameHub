@@ -74,6 +74,10 @@ test('tournament adds up points over four different tracks', () => {
   assert.deepEqual(run.points, { Me: POINTS[1] + 30, Nova: POINTS[0] + 24 });
 });
 
+test('a driver named like a rival keeps their own points', () => {
+  assert.ok(!newRun('tour', { driver: 'Nova' }).rivals.some((r) => r.name === 'Nova'));
+});
+
 test('endurance goes on until the cut is missed, and gets harder', () => {
   const run = newRun('endurance');
   const first = nextRace(run).opts.skill;

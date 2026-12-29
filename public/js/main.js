@@ -92,7 +92,7 @@ function buildSession(trackIndex, humans, attract, opts = {}) {
     const root = $('#hudroot');
     for (const v of views) {
       if (v.kind !== 'player') continue;
-      v.hud = createHud(root, mini, { color: v.player.color, label: v.player.label, index: v.player.index });
+      v.hud = createHud(root, mini, { color: PLAYER_COLORS[v.player.index], label: v.player.label, index: v.player.index });
     }
     if (humans.length === 3) {
       const tag = document.createElement('div');
@@ -591,7 +591,7 @@ function startAttract() {
 
 // Starts a new race, trial, tournament or endurance run.
 function startRun() {
-  app.run = newRun(app.mode, { track: app.trackIndex, laps: settings.laps, difficulty: settings.difficulty, humans: app.players.length });
+  app.run = newRun(app.mode, { track: app.trackIndex, laps: settings.laps, difficulty: settings.difficulty, humans: app.players.length, driver: currentPlayer()?.username });
   // Endurance counts for the leaderboard when one person drives.
   if (app.mode === 'endurance' && app.players.length === 1) app.run.ticket = startEndurance();
   startRace();

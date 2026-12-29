@@ -76,9 +76,9 @@ export function createRace(track, humans, opts = {}) {
   };
 }
 
-export function makeRivals(humans = 1) {
+export function makeRivals(humans = 1, driver = '') {
   const pool = CARS.filter((c) => !c.special);
-  return RIVAL_NAMES.slice(0, 8 - humans).map((name, i) => ({ name, color: CAR_COLORS[(i + 1) % CAR_COLORS.length].paint, car: pool[(i * 3 + 1) % pool.length] }));
+  return RIVAL_NAMES.slice(0, 8 - humans).map((name, i) => ({ name: name === driver ? name + ' II' : name, color: CAR_COLORS[(i + 1) % CAR_COLORS.length].paint, car: pool[(i * 3 + 1) % pool.length] }));
 }
 
 function toast(race, r, text, kind = 'good') {

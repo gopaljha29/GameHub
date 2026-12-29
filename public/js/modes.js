@@ -20,8 +20,8 @@ function shuffled(list, random) {
   return a;
 }
 
-export function newRun(mode, { track = 0, laps = 3, difficulty = 'normal', humans = 1, random = Math.random } = {}) {
-  const run = { mode, difficulty, laps, stage: 1, cleared: 0, time: 0, over: false, tracks: [track], points: {}, rivals: makeRivals(humans), random };
+export function newRun(mode, { track = 0, laps = 3, difficulty = 'normal', humans = 1, driver = '', random = Math.random } = {}) {
+  const run = { mode, difficulty, laps, stage: 1, cleared: 0, time: 0, over: false, tracks: [track], points: {}, rivals: makeRivals(humans, driver), random };
   if (mode === 'tour') run.tracks = shuffled(TRACKS.keys(), random).slice(0, TOUR_RACES);
   if (mode === 'endurance') run.tracks = shuffled(TRACKS.keys(), random);
   if (mode === 'endurance') run.difficulty = 'normal'; // same rules for everyone on that leaderboard

@@ -498,7 +498,7 @@ export function buildWorld(def, track, renderer, quality = 'high') {
   for (const s of [-30, -8, 14]) trackside('pitsGarage', s, -1, 15, 15, -Math.PI / 2);
   for (const s of [46, 62]) trackside('tentLong', s, -1, 14, 7, Math.PI / 2);
   for (let i = -3; i <= 3; i++) for (const side of [-1, 1]) trackside(i % 2 ? 'flagRed' : 'flagCheckers', i * 9, side, 6.2, 5.5, 0);
-  for (let s = 240; s < track.length - 100; s += 330) trackside('billboard', s, s % 660 < 330 ? 1 : -1, 12, 8, Math.PI / 2 + 0.5);
+  for (let s = 240; s < track.length - 100; s += 330) trackside('billboard', s, s % 660 < 330 ? 1 : -1, 12, 8, -Math.PI / 2 + 0.5);
   flushBatches();
 
   // Street lamps, with soft pools of light on the road at night.
