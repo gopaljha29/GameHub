@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Couch Arcade: Sunline Rush</title>
+<meta name="claude:search" content="Couch Arcade game hub with Sunline Rush, an original 3D arcade racer for the browser: 3 coastal tracks, AI rivals, nitro, takedowns, keyboard and controller, 2 to 4 player split screen">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="stylesheet" href="css/app.css">
+<script type="importmap">
+{
+  "imports": {
+    "three": "./vendor/three/three.module.js",
+    "three/addons/": "./vendor/three/addons/"
+  }
+}
+</script>
+</head>
+<body data-screen="home">
+<canvas id="game" aria-label="Game view"></canvas>
+<div id="hudroot"></div>
+<div id="touch">
+  <div class="tz tz-left"><span>◀</span></div>
+  <div class="tz tz-right"><span>▶</span></div>
+  <button class="tb tb-brake" aria-label="Brake">BRAKE</button>
+  <button class="tb tb-nitro" aria-label="Nitro">NITRO</button>
+  <button class="tb tb-pause" aria-label="Pause">❚❚</button>
+  <button class="tb tb-horn" aria-label="Horn">HORN</button>
+  <div class="touch-hint">The car drives itself. Hold the left or right side to steer.</div>
+</div>
+
+<div id="ui">
+  <!-- Home: the hub -->
+  <section id="s-home" class="screen">
+    <div class="home-shade"></div>
+    <header class="brand"><span class="logo">◆</span> Couch Arcade</header>
+    <button class="btn small user-chip" id="btn-user" data-nav></button>
+    <div class="home-main">
+      <div class="kicker">Featured game</div>
+      <h1>Sunline Rush</h1>
+      <p class="lede">Neon-lit arcade racing on the Coral Coast. Boost, draft and knock rivals off the road, alone or with up to four friends on one screen.</p>
+      <div class="cta">
+        <button class="btn primary default" id="btn-play" data-nav>Play local</button>
+        <button class="btn" id="btn-board" data-nav>Leaderboard</button>
+        <button class="btn" id="btn-online" data-nav>Online room</button>
+        <button class="btn ghost" id="btn-settings" data-nav>Settings</button>
+      </div>
+      <div class="feature-row">
+        <span>3 tracks</span><span>8 cars</span><span>Takedowns</span><span>Split screen 1 to 4</span><span>Keyboard and controller</span>
+      </div>
+    </div>
+    <div class="games">
+      <div class="games-title">Games</div>
+      <div class="game-card live"><div class="gc-art race"></div><div><b>Sunline Rush</b><small>Racing · Ready</small></div></div>
+      <button class="game-card soon" data-name="Bumper Arena" data-nav><div class="gc-art arena"></div><div><b>Bumper Arena</b><small>Party · Coming later</small></div></button>
+      <button class="game-card soon" data-name="Sky Hop" data-nav><div class="gc-art hop"></div><div><b>Sky Hop</b><small>Platformer · Coming later</small></div></button>
+    </div>
+    <div id="hub-toast"></div>
+  </section>
+
+  <!-- Join -->
+  <section id="s-join" class="screen">
+    <div class="panel wide">
+      <div class="panel-head">
+        <div><div class="kicker">Local multiplayer</div><h2>Who's racing?</h2></div>
+        <div class="pad-status" id="pad-count"></div>
+      </div>
+      <div id="join-slots" class="slots"></div>
+      <p class="note">Two people can share one keyboard: one on WASD, one on the arrow keys. Each controller adds one more player. With 2 players the screen splits left and right, with 3 or 4 it splits into four.</p>
+      <p class="note warn" id="pad-note" hidden>This page can't read controllers in this window. Keyboard play works as normal.</p>
+      <div class="panel-foot">
+        <button class="btn ghost" id="join-back" data-nav data-back>Back</button>
+        <button class="btn primary default" id="join-start" data-nav>Play solo on keyboard</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Track select -->
+  <section id="s-tracks" class="screen">
+    <div class="panel wide">
+      <div class="panel-head">
+        <div><div class="kicker">Coral Coast</div><h2>Pick a track</h2></div>
+        <div class="laps"><span>Laps</span><div id="laps-chips" class="chips"><button data-laps="2" data-nav>2</button><button data-laps="3" data-nav>3</button><button data-laps="5" data-nav>5</button></div></div>
+      </div>
+      <div id="track-cards" class="track-cards"></div>
+      <div class="panel-foot">
+        <button class="btn ghost" id="tracks-back" data-nav data-back>Back</button>
+        <span class="players-line" id="tracks-players"></span>
+        <button class="btn primary" id="tracks-go" data-nav>Start race</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Car select -->
+  <section id="s-cars" class="screen">
+    <div class="panel wide">
+      <div class="panel-head">
+        <div><div class="kicker" id="cars-who">Garage</div><h2>Pick your car</h2></div>
+        <div class="laps"><span>Paint</span><div id="paint-chips" class="chips paints"></div></div>
+      </div>
+      <div id="car-cards" class="car-cards"></div>
+      <div class="panel-foot">
+        <button class="btn ghost" id="cars-back" data-nav data-back>Back</button>
+        <button class="btn" id="cars-horn" data-nav>Try the horn</button>
+        <button class="btn primary" id="cars-go" data-nav>Choose track</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Online -->
+  <section id="s-online" class="screen">
+    <div class="panel">
+      <div class="kicker">Online room</div>
+      <h2>Coming in the next version</h2>
+      <p>Online races need a small server so players in different places can find each other. That's the next step for the hub. For now, everyone can play together on one PC with split screen.</p>
+      <div class="panel-foot">
+        <button class="btn primary default" id="online-back" data-nav data-back>Back to the hub</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Sign in / create profile -->
+  <section id="s-auth" class="screen">
+    <form class="panel" id="auth-form">
+      <div class="kicker">Driver profile</div>
+      <h2 id="auth-title"></h2>
+      <label class="field">Driver name
+        <input id="auth-name" class="default" data-nav required minlength="3" maxlength="16" autocomplete="username" autocapitalize="none" spellcheck="false"></label>
+      <label class="field">Password
+        <input id="auth-pass" type="password" data-nav required minlength="8" maxlength="128"></label>
+      <div id="auth-create" hidden>
+        <p class="note">Use a password you don't use anywhere else. This game runs on your home network without encryption.</p>
+        <div class="field">Profile picture</div>
+        <div id="auth-avatars" class="avatar-grid"></div>
+      </div>
+      <p class="note msg" id="auth-msg" role="alert"></p>
+      <div class="panel-foot">
+        <button type="button" class="btn ghost" id="auth-back" data-nav data-back>Back</button>
+        <button type="button" class="btn" id="auth-switch" data-nav></button>
+        <button type="submit" class="btn primary" id="auth-submit" data-nav></button>
+      </div>
+    </form>
+  </section>
+
+  <!-- Profile -->
+  <section id="s-account" class="screen">
+    <div class="panel">
+      <div class="acc-head"><div id="acc-avatar"></div><div><div class="kicker">Driver profile</div><h2 id="acc-name"></h2></div></div>
+      <div class="field">Profile picture</div>
+      <div id="acc-avatars" class="avatar-grid"></div>
+      <form id="pass-form">
+        <div class="field">Change password</div>
+        <div class="pass-row">
+          <input id="pass-current" type="password" data-nav required maxlength="128" placeholder="Current" aria-label="Current password" autocomplete="current-password">
+          <input id="pass-next" type="password" data-nav required minlength="8" maxlength="128" placeholder="New" aria-label="New password" autocomplete="new-password">
+          <button type="submit" class="btn small" data-nav>Change</button>
+        </div>
+      </form>
+      <p class="note msg" id="acc-msg" role="status"></p>
+      <div class="panel-foot">
+        <button class="btn ghost" id="acc-out" data-nav>Sign out</button>
+        <button class="btn primary default" id="acc-back" data-nav data-back>Done</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Leaderboard -->
+  <section id="s-board" class="screen">
+    <div class="panel wide">
+      <div class="panel-head">
+        <div><div class="kicker">Global leaderboard</div><h2>Fastest drivers</h2></div>
+        <div id="board-kinds" class="chips"></div>
+      </div>
+      <div id="board-tracks" class="chips"></div>
+      <table id="board-table" class="times" hidden>
+        <thead><tr><th>#</th><th>Driver</th><th>Time</th><th class="opt">Gap</th><th class="opt">Car</th><th class="opt">Date</th></tr></thead>
+        <tbody></tbody>
+      </table>
+      <p class="note msg" id="board-note" role="status"></p>
+      <div class="panel-foot"><button class="btn primary default" id="board-back" data-nav data-back>Back</button></div>
+    </div>
+  </section>
+
+  <!-- Settings -->
+  <section id="s-settings" class="screen">
+    <div class="panel">
+      <div class="kicker">Settings</div>
+      <h2>Look and sound</h2>
+      <div class="set-row"><span>Graphics</span>
+        <div id="q-chips" class="chips"><button data-q="high" data-nav>High</button><button data-q="medium" data-nav>Medium</button><button data-q="low" data-nav>Fast</button></div>
+      </div>
+      <p class="note">High turns on glow, sharp shadows and smoothing. Fast is for older laptops. The game also lowers its resolution by itself if the frame rate drops.</p>
+      <div class="set-row"><span>Sound</span><button class="btn small" id="sound-toggle" data-nav>Sound: on</button></div>
+      <div class="set-row"><span>Screen</span><button class="btn small" id="fullscreen" data-nav>Full screen</button></div>
+      <div class="set-row"><span>Tuk Turbo horn</span>
+        <div class="horn-btns"><button class="btn small" id="horn-add" data-nav>Add my sounds</button><button class="btn small" id="horn-try" data-nav>Try</button><button class="btn small ghost" id="horn-clear" data-nav>Clear</button></div>
+        <input type="file" id="horn-file" accept="audio/*" multiple hidden>
+      </div>
+      <p class="note" id="horn-note">The Tuk Turbo horn plays five original meme-style jingles made in the game. You can add your own short sound files too, up to 6. They stay in this browser.</p>
+      <div class="controls-table">
+        <div class="ct-h">Controls</div>
+        <div><b>Keyboard 1</b><span>W drive · S brake · A/D steer · Space nitro · E horn</span></div>
+        <div><b>Keyboard 2</b><span>↑ drive · ↓ brake · ←/→ steer · Right Shift nitro · . horn</span></div>
+        <div><b>Controller</b><span>RT or A drive · LT or X brake · stick steer · B or RB nitro · Y horn · Start pause</span></div>
+        <div><b>Pause</b><span>Esc or P</span></div>
+      </div>
+      <div class="panel-foot">
+        <button class="btn primary default" id="settings-back" data-nav data-back>Done</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Pause -->
+  <section id="s-pause" class="screen">
+    <div class="panel narrow">
+      <h2>Paused</h2>
+      <div class="stack">
+        <button class="btn primary default" id="pause-resume" data-nav>Resume</button>
+        <button class="btn" id="pause-restart" data-nav>Restart race</button>
+        <button class="btn ghost" id="pause-quit" data-nav>Quit to hub</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Results -->
+  <section id="s-results" class="screen">
+    <div class="panel wide">
+      <div class="kicker" id="res-sub"></div>
+      <h2 id="res-title">Results</h2>
+      <table id="res-table" class="times">
+        <thead><tr><th>#</th><th>Driver</th><th>Time</th><th>Best lap</th><th>Coins</th><th>Takedowns</th></tr></thead>
+        <tbody></tbody>
+      </table>
+      <p class="note" id="res-rank" role="status"></p>
+      <div class="panel-foot">
+        <button class="btn ghost" id="res-hub" data-nav data-back>Hub</button>
+        <button class="btn" id="res-board" data-nav>Leaderboard</button>
+        <button class="btn" id="res-tracks" data-nav>Change track</button>
+        <button class="btn primary default" id="res-again" data-nav>Race again</button>
+      </div>
+    </div>
+  </section>
+</div>
+
+<div id="loading" hidden><div class="spinner"></div><div id="loading-text">Building the track</div></div>
+<div id="nogl" hidden><div class="panel"><h2>3D isn't available</h2><p>This browser couldn't start WebGL, which the game needs. Try a recent Chrome, Edge or Firefox on a computer.</p></div></div>
+
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
