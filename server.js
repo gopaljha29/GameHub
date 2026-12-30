@@ -13,6 +13,8 @@ import {
 } from './auth.js';
 import { TRACKS, CARS, SERIES_LAPS } from './public/js/tracks.js';
 import { MAX_TOP, MAX_CUSTOM_CARS, cleanCar } from './public/js/parts.js';
+import { cleanPlayers, cupPlace, POINTS } from './public/js/rewards-rules.js';
+import { paidRace, rewardsOf, change, moveGuest, setOn, rivalOf, event, visit } from './rewards.js';
 
 const PORT = process.env.PORT === undefined ? 8080 : Number(process.env.PORT);
 const ROOT = path.join(import.meta.dirname, 'public');
@@ -96,9 +98,12 @@ function need(user) { if (!user) throw new HttpError(401, 'Sign in first.'); ret
 function needAvatar(id) { if (!AVATARS.has(id)) throw new HttpError(400, 'Pick one of the profile pictures.'); return id; }
 function needTrack(id) { if (!TRACKS.some((t) => t.id === id)) throw new HttpError(400, 'Unknown track.'); return id; }
 const text = (v) => (typeof v === 'string' ? v : '');
+const oneOf = (list, v, other) => (list.includes(v) ? v : other);
+const DIFFICULTIES = ['easy', 'normal', 'hard'];
+const TOUR_RACES = 4;
 
 const routes = {
-  'GET /api/me': ({ user }) => ({ user: publicUser(user) }),
+  'GET /api/me': ({ user }) => { if (user) visit(user.id); return { user: publicUser(user) }; },
 
   'POST /api/register': async ({ body, ip, res }) => {
     const username = text(body.username).trim();
@@ -150,7 +155,10 @@ const routes = {
   'POST /api/race/start': ({ body, user }) => {
     need(user);
     if (!LAPS.includes(body.laps)) throw new HttpError(400, 'Unknown lap count.');
-    return { ticket: newTicket(user.id, { kind: 'race', track: needTrack(body.track), laps: body.laps }) };
+    const info = { kind: 'race', track: needTrack(body.track), laps: body.laps, mode: oneOf(['race', 'trial'], body.mode, 'race'), difficulty: oneOf(DIFFICULTIES, body.difficulty, 'normal') };
+    const ticket = newTicket(user.id, info);
+    event(user.id, 'start', ticket, info);
+    return { ticket };
   },
 
   'POST /api/race/finish': ({ body, user }) => {
@@ -167,23 +175,89 @@ const routes = {
     db.prepare('INSERT INTO runs (user_id, track, laps, time_ms, lap_ms, car, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
       .run(user.id, t.track, t.laps, timeMs, lapMs, car, Date.now());
     const rows = ranking(t.track, t.laps);
-    return { best: old === null || timeMs < old, rank: rows.find((r) => r.userId === user.id).rank, of: rows.length };
+    return {
+      best: old === null || timeMs < old, rank: rows.find((r) => r.userId === user.id).rank, of: rows.length,
+      rewards: paidRace(user.id, { ...t, ref: body.ticket, players: cleanPlayers(body.players, t.laps), timeMs, lapMs, old }),
+    };
+  },
+
+  // The ticket of a tournament or endurance run covers each of its races. The next one starts here.
+  'POST /api/race/next': ({ body, user }) => {
+    need(user);
+    const t = tickets.get(body.ticket);
+    if (!t || t.userId !== user.id || t.kind === 'race') throw new HttpError(400, 'This run is no longer open.');
+    event(user.id, 'start', `${body.ticket}.${t.races + 1}`, { mode: t.kind });
+    return { ok: true };
+  },
+
+  'POST /api/tour/start': ({ body, user }) => {
+    need(user);
+    const ticket = newTicket(user.id, { kind: 'tour', difficulty: oneOf(DIFFICULTIES, body.difficulty, 'normal'), races: 0, points: [0, 0, 0, 0] });
+    event(user.id, 'start', `${ticket}.1`, { mode: 'tour' });
+    return { ticket };
+  },
+  // Tournament times are not kept, but they must be possible before the race pays.
+  'POST /api/tour/race': ({ body, user }) => {
+    need(user);
+    const t = myTicket(body.ticket, user, 'tour');
+    const { timeMs } = body, track = needTrack(body.track), elapsed = Date.now() - t.at;
+    if (!Number.isInteger(timeMs) || elapsed > TICKET_MS || timeMs > elapsed || timeMs < minLapMs[track] * SERIES_LAPS) throw new HttpError(400, 'That time does not look right, so this race did not pay.');
+    const players = cleanPlayers(body.players, SERIES_LAPS);
+    t.at = Date.now(); t.races++;
+    players.forEach((p, i) => { t.points[i] += POINTS[p.place - 1] || 0; });
+    const over = t.races >= TOUR_RACES;
+    if (over) tickets.delete(body.ticket);
+    return { rewards: paidRace(user.id, { ref: `${body.ticket}.${t.races}`, mode: 'tour', track, laps: SERIES_LAPS, difficulty: t.difficulty, players, timeMs, cup: over ? cupPlace(body.cup, Math.max(...t.points)) : 0 }) };
   },
 
   // One ticket covers a whole endurance run. Each cleared stage is checked against
   // the real time since the stage before it, then added to the run's row.
-  'POST /api/endurance/start': ({ user }) => { need(user); return { ticket: newTicket(user.id, { kind: 'endurance', stages: 0, timeMs: 0, row: null }) }; },
+  // A run on a split screen pays coins, but only a run by one driver goes on the leaderboard.
+  'POST /api/endurance/start': ({ body, user }) => {
+    need(user);
+    const ticket = newTicket(user.id, { kind: 'endurance', stages: 0, races: 0, timeMs: 0, row: null, split: body.split === true });
+    event(user.id, 'start', `${ticket}.1`, { mode: 'endurance' });
+    return { ticket };
+  },
 
   'POST /api/endurance/stage': ({ body, user }) => {
     need(user);
     const t = myTicket(body.ticket, user, 'endurance');
     const { timeMs } = body, car = carLabel(body.car, user.id), elapsed = Date.now() - t.at;
     if (!Number.isInteger(timeMs) || !car || elapsed > TICKET_MS || timeMs > elapsed || timeMs < minLapMs[needTrack(body.track)] * SERIES_LAPS) throw new HttpError(400, BAD_TIME);
-    t.at = Date.now(); t.stages++; t.timeMs += timeMs;
+    t.at = Date.now(); t.stages++; t.races++; t.timeMs += timeMs;
+    const rewards = paidRace(user.id, { ref: `${body.ticket}.${t.races}`, mode: 'endurance', track: body.track, laps: SERIES_LAPS, players: cleanPlayers(body.players, SERIES_LAPS), timeMs, stage: t.stages, cleared: true });
+    if (t.split) return { stages: t.stages, rewards };
     if (t.row) db.prepare('UPDATE endurance SET stages = ?, time_ms = ? WHERE id = ?').run(t.stages, t.timeMs, t.row);
     else t.row = db.prepare('INSERT INTO endurance (user_id, stages, time_ms, car, created_at) VALUES (?, ?, ?, ?, ?) RETURNING id').get(user.id, t.stages, t.timeMs, car, t.at).id;
     const rows = enduranceRanking();
-    return { stages: t.stages, rank: rows.find((r) => r.userId === user.id).rank, of: rows.length };
+    return { stages: t.stages, rank: rows.find((r) => r.userId === user.id).rank, of: rows.length, rewards };
+  },
+  // The race that ends a run: out of fuel or outside the cut. What was picked up still pays.
+  'POST /api/endurance/end': ({ body, user }) => {
+    need(user);
+    const t = myTicket(body.ticket, user, 'endurance'), track = needTrack(body.track), elapsed = Date.now() - t.at;
+    tickets.delete(body.ticket);
+    if (elapsed > TICKET_MS || elapsed < 20000) throw new HttpError(400, 'That race was too short to pay.');
+    return { rewards: paidRace(user.id, { ref: `${body.ticket}.${t.races + 1}`, mode: 'endurance', track, laps: SERIES_LAPS, players: cleanPlayers(body.players, SERIES_LAPS), timeMs: elapsed, cleared: false }) };
+  },
+
+  // ---------- rewards ----------
+  // The browser only ever says what it wants. Prices, coins and what is owned come from here.
+  'GET /api/rewards': ({ user }) => rewardsOf(need(user).id),
+  'POST /api/rewards/buy': ({ body, user }) => change(need(user).id, 'buy', text(body.look)),
+  'POST /api/rewards/wear': ({ body, user }) => change(need(user).id, 'wear', text(body.look), body.on === true),
+  'POST /api/rewards/pick': ({ body, user }) => change(need(user).id, 'pick', text(body.look)),
+  'POST /api/rewards/on': ({ body, user }) => setOn(need(user).id, body.on === true),
+  'POST /api/rewards/guest': ({ body, user }) => moveGuest(need(user), text(body.guest), body.steps, (r) => r.timeMs >= minLapMs[r.track] * (r.cleared || r.mode !== 'endurance' ? r.laps : 0) && (r.lapMs >= minLapMs[r.track] || r.mode === 'endurance')),
+  'GET /api/rival': ({ url, user }) => rivalOf(user?.id, Number(url.searchParams.get('lap')) || null),
+  // Guests only: counts visits and races for tools/measures.js, and pays nothing.
+  'POST /api/event': ({ body, ip }) => {
+    limit(`event|${ip}`, 600, 60 * MIN);
+    if (!/^[a-z0-9]{12}$/.test(body.guest) || !['visit', 'start', 'finish', 'buy', 'wear'].includes(body.event)) throw new HttpError(400, 'Bad request.');
+    if (body.event === 'visit') visit(body.guest);
+    else event(body.guest, body.event, text(body.ref).slice(0, 40), { mode: oneOf(['race', 'trial', 'tour', 'endurance'], body.mode, null), track: TRACKS.some((t) => t.id === body.track) ? body.track : null, goals: Number.isInteger(body.goals) ? body.goals : null, on: body.on !== false });
+    return { ok: true };
   },
 
   'GET /api/garage': ({ user }) => ({ cars: garageOf(need(user).id) }),
@@ -204,13 +278,13 @@ const routes = {
   },
 };
 
-function readBody(req) {
+function readBody(req, max) {
   return new Promise((resolve, reject) => {
     let size = 0;
     const chunks = [];
     req.on('data', (c) => {
       size += c.length;
-      if (size > 4096) { reject(new HttpError(413, 'Too much data.')); req.pause(); } else chunks.push(c);
+      if (size > max) { reject(new HttpError(413, 'Too much data.')); req.pause(); } else chunks.push(c);
     });
     req.on('error', reject);
     req.on('end', () => {
@@ -239,7 +313,7 @@ async function api(req, res, url) {
       const origin = req.headers.origin;
       if (origin && origin !== `http://${req.headers.host}`) throw new HttpError(403, 'Wrong origin.');
       if (!/^application\/json\b/.test(req.headers['content-type'] || '')) throw new HttpError(415, 'Send JSON.');
-      body = await readBody(req);
+      body = await readBody(req, url.pathname === '/api/rewards/guest' ? 512 * 1024 : 4096);
     }
     send(200, await route({ req, res, url, body, ip: clientIp(req), user: currentUser(req) }));
   } catch (err) {

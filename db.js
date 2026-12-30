@@ -45,6 +45,70 @@ db.exec(`
     user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
     cars TEXT NOT NULL
   );
+
+  -- Rewards (v2.1). Only new tables: the ones above are as v2.0 made them.
+  -- A driver's balance is always the sum of coin_log, and UNIQUE stops anything being paid twice.
+  CREATE TABLE IF NOT EXISTS coin_log (
+    id INTEGER PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    kind TEXT NOT NULL,
+    ref TEXT NOT NULL,
+    amount INTEGER NOT NULL,
+    created_at INTEGER NOT NULL,
+    UNIQUE (user_id, kind, ref)
+  );
+  CREATE TABLE IF NOT EXISTS looks_owned (
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    look TEXT NOT NULL,
+    worn INTEGER NOT NULL,
+    created_at INTEGER NOT NULL,
+    PRIMARY KEY (user_id, look)
+  );
+  CREATE TABLE IF NOT EXISTS medals (
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    track TEXT NOT NULL,
+    level INTEGER NOT NULL,
+    lap_ms INTEGER,
+    PRIMARY KEY (user_id, track)
+  );
+  CREATE TABLE IF NOT EXISTS goals (
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    id INTEGER NOT NULL,
+    kind TEXT NOT NULL,
+    have INTEGER NOT NULL,
+    PRIMARY KEY (user_id, id)
+  );
+  CREATE TABLE IF NOT EXISTS week_card (
+    user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    no INTEGER NOT NULL,
+    stamps INTEGER NOT NULL,
+    day INTEGER
+  );
+  -- One row per driver: the switch, and what the daily goals and gifts count from.
+  CREATE TABLE IF NOT EXISTS reward_state (
+    user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    is_on INTEGER NOT NULL,
+    since INTEGER NOT NULL,
+    races INTEGER NOT NULL,
+    tough INTEGER NOT NULL,
+    goal_seq INTEGER NOT NULL,
+    goals_day INTEGER,
+    guest_id TEXT UNIQUE
+  );
+  -- What happened and when, for tools/measures.js. Guests have a random visitor name.
+  CREATE TABLE IF NOT EXISTS race_events (
+    id INTEGER PRIMARY KEY,
+    who TEXT NOT NULL,
+    event TEXT NOT NULL,
+    ref TEXT NOT NULL,
+    mode TEXT,
+    track TEXT,
+    place INTEGER,
+    goals_open INTEGER,
+    rewards_on INTEGER,
+    created_at INTEGER NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS race_events_who ON race_events (who, created_at);
   CREATE INDEX IF NOT EXISTS runs_board ON runs (track, laps, time_ms);
   CREATE INDEX IF NOT EXISTS sessions_user ON sessions (user_id);
 `);

@@ -13,7 +13,9 @@ import { raceCar } from './parts.js';
 import { garage, loadGarage, showroom, carPicture, openBuilder, draftCar, bindBuilder, statBars } from './garage.js';
 import * as input from './input.js';
 import * as sfx from './audio.js';
-import { initAccount, screens as accountScreens, currentPlayer, onUser, startTicket, finishRace, startEndurance, saveStage, openBoard } from './account.js';
+import { initAccount, screens as accountScreens, currentPlayer, onUser, startTicket, finishRace, startEndurance, startTour, saveStage, openBoard, call } from './account.js';
+import { initRewards, screens as rewardScreens, loadRewards, rewardsOn, wornNow, lookPreview, openLooks, playersOf, guestRace, guestEvent, setRewards, showEarned, raced, switchRewards } from './rewards.js';
+import { SKILL_MODES } from './rewards-rules.js';
 import { createHud, layoutHud, updateHud, makeMiniMap } from './hud.js';
 
 const $ = (s) => document.querySelector(s);
@@ -75,7 +77,7 @@ function buildSession(trackIndex, humans, attract, opts = {}) {
   if (driver) race.racers.find((r) => r.playerIndex === 0).name = driver.username;
   world.setPickups(race.pickups);
   const cars = race.racers.map((r) => {
-    const car = makeCar({ ...r.car, paint: r.color }, { glow: r.human && def.sky.stars ? r.color : null });
+    const car = makeCar({ ...r.car, paint: r.color }, { glow: r.human && def.sky.stars ? r.color : null, worn: !attract && r.playerIndex === 0 ? wornNow() : [] });
     world.scene.add(car);
     return car;
   });
@@ -189,7 +191,7 @@ function layout() {
 window.addEventListener('resize', layout);
 
 // Menus with the showroom behind them, and what they cover.
-const SHOWROOM = { cars: '#cars-dock', build: '#build-form' };
+const SHOWROOM = { cars: '#cars-dock', build: '#build-form', looks: '#looks-dock' };
 const roomView = { rect: null, camera: null, scene: null };
 function frameShowroom() {
   const panel = SHOWROOM[app.screen];
@@ -299,14 +301,15 @@ function renderViews(s, dt) {
 }
 function renderShowroom(dt) {
   const room = showroom(renderer), p = pickingPlayer();
-  room.setCar(app.screen === 'build' ? draftCar() : { ...p.car, paint: p.color });
+  if (app.screen === 'looks') room.setCar(myCar(), lookPreview());
+  else room.setCar(app.screen === 'build' ? draftCar() : { ...p.car, paint: p.color }, app.screen === 'cars' && p.index === 0 ? wornNow() : []);
   room.update(dt);
   Object.assign(roomView, { camera: room.camera, scene: room.scene });
   gfx.render(room.scene, [roomView], dt, () => {});
 }
 
 // ---------- screens ----------
-const MENU_SCREENS = new Set(['auth', 'account', 'board', 'home', 'modes', 'build', 'cars', 'tracks', 'online', 'settings', 'pause', 'results']);
+const MENU_SCREENS = new Set(['auth', 'account', 'board', 'home', 'modes', 'build', 'cars', 'tracks', 'online', 'settings', 'pause', 'results', 'looks', 'medals', 'goals']);
 function show(screen) {
   app.screen = screen;
   $$('.screen').forEach((e) => e.classList.toggle('active', e.id === 's-' + screen));
@@ -322,6 +325,7 @@ function show(screen) {
   if (screen === 'settings') renderSettings();
   frameShowroom();
   if (accountScreens[screen]) accountScreens[screen]();
+  if (rewardScreens[screen]) rewardScreens[screen]();
 }
 
 function navMove(dir) {
@@ -490,6 +494,11 @@ function startGarage() {
   focusCar();
 }
 function pickingPlayer() { return app.players[app.pick] || app.players[0]; }
+// The first driver's car, also before anyone has joined.
+function myCar() {
+  const p = app.players[0], car = p?.car || allCars().find((c) => c.id === settings.car) || CARS[0];
+  return { ...car, paint: car.custom ? car.paint : p?.color || car.paint || PLAYER_COLORS[0] };
+}
 function renderCars() {
   const p = pickingPlayer();
   if (!p) return;
@@ -498,6 +507,7 @@ function renderCars() {
   $('#cars-name').textContent = p.car.name;
   $('#cars-go').textContent = app.browsing ? 'Done' : app.pick < app.players.length - 1 ? `Next: P${app.pick + 2}` : modeOf().pick ? 'Choose track' : 'Start';
   $('#cars-edit').hidden = !p.car.custom;
+  $('#cars-looks').hidden = p.index !== 0 || !rewardsOn(); // looks belong to the first driver
   $('#paint-row').hidden = !!p.car.custom; // home-built cars are painted in the builder
   $('#paint-chips').replaceChildren(...CAR_COLORS.map((c) => {
     const b = document.createElement('button');
@@ -566,6 +576,7 @@ function honk(car) {
 // ----- settings -----
 function renderSettings() {
   $$('#q-chips button').forEach((c) => c.classList.toggle('on', c.dataset.q === settings.quality));
+  rewardScreens.home();
   $('#sound-toggle').textContent = settings.sound ? 'Sound: on' : 'Sound: off';
   const names = sfx.customHornNames();
   $('#horn-clear').hidden = !names.length;
@@ -590,10 +601,11 @@ function startAttract() {
 }
 
 // Starts a new race, trial, tournament or endurance run.
-function startRun() {
-  app.run = newRun(app.mode, { track: app.trackIndex, laps: settings.laps, difficulty: settings.difficulty, humans: app.players.length, driver: currentPlayer()?.username });
+function startRun(difficulty = settings.difficulty) {
+  app.run = newRun(app.mode, { track: app.trackIndex, laps: settings.laps, difficulty, humans: app.players.length, driver: currentPlayer()?.username });
   // Endurance counts for the leaderboard when one person drives.
-  if (app.mode === 'endurance' && app.players.length === 1) app.run.ticket = startEndurance();
+  if (app.mode === 'endurance') app.run.ticket = startEndurance(app.players.length > 1);
+  if (app.mode === 'tour') app.run.ticket = startTour(app.run.difficulty);
   startRace();
 }
 function startRace() {
@@ -604,7 +616,11 @@ function startRace() {
     disposeSession();
     const s = app.session = buildSession(track, app.players, false, opts);
     const run = app.run;
-    s.ticket = modeOf().pick ? startTicket(TRACKS[track].id, s.race.laps) : null;
+    s.ticket = modeOf().pick ? startTicket(TRACKS[track].id, s.race.laps, run.mode, run.difficulty) : null;
+    s.guest = !currentPlayer();
+    s.pays = rewardsOn() && SKILL_MODES.includes(run.mode);
+    if (s.guest) guestEvent('start', { mode: run.mode, track: TRACKS[track].id });
+    else if (run.ticket && run.stage > 1) run.ticket.then((id) => id && call('race/next', { ticket: id })).catch(() => {});
     s.goal = run.mode === 'tour' ? `Race ${run.stage} of ${run.tracks.length}` : run.mode === 'endurance' ? `Stage ${run.stage} · finish top ${cutFor(run.stage)}`
       : run.mode === 'trial' && s.best ? `Best ${formatTime(s.best.time)}` : '';
     app.paused = false;
@@ -635,9 +651,10 @@ function showResults() {
   const s = app.session, run = app.run, list = s.race.standings;
   const best = list.find((r) => r.human), one = s.race.racers.find((r) => r.playerIndex === 0);
   const stage = run.stage;
-  const { title, note = '', table } = finishStage(run, list);
-  $('#res-title').textContent = title || (s.solo ? formatTime(best.finishTime) : best.place === 1 ? `${best.name} wins!` : `${best.name} finished ${ordinal(best.place)}`);
-  $('#res-sub').textContent = [modeOf().name, run.mode === 'endurance' && `Stage ${stage}`, s.def.name, `${s.race.laps} laps`].filter(Boolean).join(' · ');
+  const { title, note = '', table, rank } = finishStage(run, list);
+  const cleared = run.mode === 'endurance' && run.cleared === stage;
+  $('#res-title').textContent = title || (s.solo ? formatTime(best.finishTime) : best.place === 1 ? `${best.name} wins!` : app.players.length === 1 ? `${ordinal(best.place)} place, ${formatTime(best.finishTime)}` : `${best.name} finished ${ordinal(best.place)}`);
+  $('#res-sub').textContent = [modeOf().name, run.mode === 'endurance' && `Stage ${stage}`, s.def.name, `${s.race.laps} laps`].filter(Boolean).join(', ');
   $('#res-note').textContent = s.solo ? (saveGhost(s) ? 'Your fastest run yet on this device. It is now the ghost to beat.' : `${(best.finishTime - s.best.time).toFixed(2)} s behind your ghost.`) : note;
   $('#res-last').textContent = table ? 'Points' : 'Takedowns';
   const rows = table ? table.map(([name, points], i) => ({ r: list.find((r) => r.name === name), n: i + 1, points })) : list.map((r) => ({ r, n: r.place }));
@@ -655,23 +672,57 @@ function showResults() {
     return tr;
   }));
   $('#res-rank').textContent = '';
-  if (modeOf().pick) finishRace(s.ticket, one, s);
-  else if (run.ticket && run.cleared === stage) saveStage(run.ticket, s.def.id, one);
+  $('#res-all').open = !rewardsOn() || !!table || window.innerWidth > 700;
+  raced(one.finishTime);
+  payRace(s, run, one, { stage, cleared, cup: rank || 0 });
   $('#res-again').textContent = run.over ? (modeOf().pick ? 'Race again' : 'New run') : run.mode === 'endurance' ? 'Next stage' : 'Next race';
   $('#res-tracks').textContent = modeOf().pick ? 'Change track' : 'Change mode';
   $('#res-tracks').hidden = $('#res-board').hidden = !run.over;
   show('results');
 }
 
+// Reports a finished race and shows what it paid.
+async function payRace(s, run, one, { stage, cleared, cup }) {
+  const track = s.def.id, players = playersOf(s.race);
+  const timeMs = Math.round((Number.isFinite(one.finishTime) ? one.finishTime : s.race.t) * 1000);
+  const lapMs = Number.isFinite(one.bestLap) ? Math.round(one.bestLap * 1000) : timeMs;
+  showEarned(null);
+  let answer = null, error = 'This race could not be paid: the game server was not reached at the start.';
+  if (modeOf().pick) answer = await finishRace(s.guest ? null : s.ticket, one, s, players);
+  else if (cleared && (s.guest || app.players.length === 1)) answer = await saveStage(run.ticket, track, one, players);
+  else if (!s.guest) {
+    const id = await run.ticket;
+    try {
+      if (id && run.mode === 'tour') answer = await call('tour/race', { ticket: id, track, timeMs, players, cup });
+      else if (id) answer = await call(cleared ? 'endurance/stage' : 'endurance/end', { ticket: id, track, timeMs, players, car: one.car.id });
+    } catch (e) { error = e.message; }
+  }
+  let paid = answer?.rewards;
+  if (s.guest) paid = guestRace({ mode: run.mode, track, laps: s.race.laps, difficulty: run.difficulty, players, timeMs, lapMs, stage, cleared, cup });
+  setRewards(paid);
+  if (app.session === s) showEarned(paid || { error });
+}
+
 // ---------- wiring buttons ----------
 function on(sel, fn) { const e = $(sel); if (e) e.addEventListener('click', (ev) => { sfx.initAudio(); fn(ev); }); }
 function touchOnly() { return input.isTouch && !input.getPads().length; }
-on('#btn-play', () => {
+function play() {
   app.players = [];
   if (touchOnly()) {
     app.players.push({ device: { type: 'touch' }, index: 0, color: PLAYER_COLORS[0], label: 'P1' });
     show('modes');
   } else show('join');
+}
+on('#btn-play', play);
+on('#cars-looks', () => openLooks('cars'));
+on('#res-garage', () => (rewardsOn() ? openLooks('results') : (quitToHub())));
+on('#res-easy', () => startRun('easy'));
+on('#rewards-toggle', () => switchRewards().catch((e) => { $('#rewards-note').textContent = e.message; }));
+initRewards({
+  show, screen: () => app.screen,
+  play: (track) => { if (track >= 0) app.trackIndex = track; app.mode = 'race'; play(); },
+  picture: (worn) => carPicture(renderer, myCar(), worn),
+  toast: hubToast,
 });
 on('#btn-garage', () => {
   app.browsing = true;
@@ -721,7 +772,7 @@ on('#tracks-go', () => startRun());
 on('#pause-resume', () => pause(false));
 on('#pause-restart', () => startRun());
 on('#pause-quit', () => quitToHub());
-on('#res-again', () => { if (app.run.over) startRun(); else startRace(); });
+on('#res-again', () => { if (app.run.over) startRun(app.run.difficulty); else startRace(); });
 on('#res-tracks', () => { app.paused = false; disposeSession(); startAttract(); show(modeOf().pick ? 'tracks' : 'modes'); });
 on('#res-hub', () => quitToHub());
 on('#res-board', () => {
@@ -744,12 +795,15 @@ $$('#laps-chips button').forEach((b) => b.addEventListener('click', (e) => {
   e.stopPropagation();
   settings.laps = Number(b.dataset.laps); saveSettings(); renderTracks();
 }));
-$$('.game-card.soon').forEach((b) => b.addEventListener('click', () => {
+let hubToastTimer = 0;
+function hubToast(text, ms = 5000) {
   const t = $('#hub-toast');
-  t.textContent = `${b.dataset.name} is coming in a later version.`;
+  t.textContent = text;
   t.classList.add('on');
-  setTimeout(() => t.classList.remove('on'), 2200);
-}));
+  clearTimeout(hubToastTimer);
+  hubToastTimer = setTimeout(() => t.classList.remove('on'), ms);
+}
+$$('.game-card.soon').forEach((b) => b.addEventListener('click', () => hubToast(`${b.dataset.name} is coming in a later version.`, 2200)));
 sfx.setSound(settings.sound);
 
 // ---------- frame loop ----------
@@ -820,7 +874,7 @@ function frame(now) {
         const r = s.race.racers.find((o) => o.human && o.playerIndex === v.player.index);
         if (r._coins !== undefined && r.coins > r._coins && !r.wipe) sfx.coin();
         r._coins = r.coins;
-        updateHud(v.hud, s.race, r, s.mini, dt, { onEvent: (e) => soundFor(e, r), goal: s.goal });
+        updateHud(v.hud, s.race, r, s.mini, dt, { onEvent: (e) => soundFor(e, r), goal: s.goal, pays: s.pays });
         const eng = s.engines[v.player.index];
         if (eng) {
           const inp = inputs[v.player.index] || {};
@@ -855,7 +909,7 @@ function soundFor(e, r) {
   else if (t.startsWith('Out of fuel') || t === 'Low fuel!') sfx.beep(220, 0.3, 'sawtooth', 0.1);
   else if (t === 'Drift boost!' || t === 'Super drift!' || t === 'Nitro!' || t === 'Perfect start!') sfx.whoosh();
   else if (t === 'Bump!' || t === 'Trade paint!') sfx.bump();
-  else if (t.startsWith('+1')) sfx.coin();
+  else if (t.startsWith('+1') || t === 'Clean lap!') sfx.coin();
   else if (t.startsWith('Finished')) { sfx.beep(660, 0.15, 'triangle'); setTimeout(() => sfx.beep(990, 0.3, 'triangle'), 150); }
   else if (t.startsWith('Lap') || t === 'Final lap') sfx.beep(740, 0.12, 'triangle', 0.1);
 }
@@ -869,9 +923,10 @@ async function start(data) {
   if (data && data.settings) Object.assign(settings, data.settings);
   try { window.claude?.hot?.snapshot(() => ({ settings })); } catch (e) {}
   gfx.configure(settings.quality);
-  onUser(() => loadGarage());
+  onUser(() => { loadGarage(); loadRewards(); });
   loadGarage();
-  const account = initAccount(show);
+  loadRewards();
+  const account = initAccount(show).then(() => { if (!currentPlayer()) guestEvent('visit'); });
   try { await loadModels((k) => loading(true, `Loading the game ${Math.round(k * 100)}%`)); }
   catch (e) { $('#loading-text').textContent = 'Some game files could not be loaded. Reload the page to try again.'; throw e; }
   startAttract();

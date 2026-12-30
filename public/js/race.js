@@ -43,7 +43,8 @@ export function createRace(track, humans, opts = {}) {
       d: -10 - row * 9,
       x: slot % 2 === 0 ? -3.6 : 3.6,
       v: 0, vl: 0, steer: 0, boost: 0, boostT: 0,
-      nitro: TUNE.nitroStart, coins: 0, takedowns: 0,
+      nitro: TUNE.nitroStart, coins: 0, takedowns: 0, // coins: picked up on the road
+      feats: { start: 0, super: 0, drift: 0, slip: 0, takedown: 0, clean: 0 }, dirty: false,
       skill: o.ai ? (rand(0.95, 1.02) - ai * 0.005) * (opts.skill || 1) : 1,
       laneT: o.ai ? rand(-4, 4) : 0, laneTimer: rand(2, 6),
       wipe: null, ghost: 0, draft: 0, offroad: false, scrape: 0,
@@ -81,8 +82,10 @@ export function makeRivals(humans = 1, driver = '') {
   return RIVAL_NAMES.slice(0, 8 - humans).map((name, i) => ({ name: name === driver ? name + ' II' : name, color: CAR_COLORS[(i + 1) % CAR_COLORS.length].paint, car: pool[(i * 3 + 1) % pool.length] }));
 }
 
-function toast(race, r, text, kind = 'good') {
-  if (r.human) r.events.push({ text, kind, t: 0 });
+// feat names a driving bonus (see rewards-rules.js), which is counted for the results.
+function toast(race, r, text, kind = 'good', feat = null) {
+  if (feat) r.feats[feat]++;
+  if (r.human) r.events.push({ text, kind, feat, t: 0 });
 }
 
 function startWipe(race, victim, attacker, side) {
@@ -96,11 +99,11 @@ function startWipe(race, victim, attacker, side) {
     wz: side ? rand(6, 10) * Math.sign(attacker.x - victim.x || 1) : rand(-3, 3),
     slide: side ? Math.sign(victim.x - attacker.x || 1) * rand(4, 8) : rand(-3, 3),
   };
+  victim.dirty = true;
   victim.boost = victim.drift = victim.driftT = 0;
   attacker.takedowns++;
-  attacker.coins += 10;
   attacker.nitro = Math.min(TUNE.nitroMax, attacker.nitro + 1);
-  toast(race, attacker, `Takedown! +1 nitro`, 'hot');
+  toast(race, attacker, `Takedown! +1 nitro`, 'hot', 'takedown');
   toast(race, victim, `Wrecked by ${attacker.name}`, 'bad');
 }
 
@@ -192,7 +195,7 @@ export function stepRace(race, inputs, dt) {
         r.lapStart = 0;
         if (r.human && r.throttleAt >= 0 && r.throttleAt < 0.55) {
           r.boost = 1; r.boostT = 1.3; r.v = 22;
-          toast(race, r, 'Perfect start!', 'hot');
+          toast(race, r, 'Perfect start!', 'hot', 'start');
         } else if (!r.human && Math.random() < 0.4) {
           r.boost = 1; r.boostT = 0.8;
         }
@@ -214,6 +217,7 @@ export function stepRace(race, inputs, dt) {
     const fr = frameAt(track, r.d);
     const hw = track.halfWidth;
     r.offroad = Math.abs(r.x) > hw + 0.6;
+    if (r.offroad) r.dirty = true;
 
     if (r.fuel !== null && !r.finished) useFuel(race, r, inp, dt);
     if (r.human) drift(race, r, inp, dt);
@@ -233,7 +237,7 @@ export function stepRace(race, inputs, dt) {
     }
     const was = r.draft;
     r.draft = drafting ? Math.min(2, r.draft + dt) : Math.max(0, r.draft - dt * 2);
-    if (r.draft >= 1 && was < 1) toast(race, r, 'Slipstream', 'cool');
+    if (r.draft >= 1 && was < 1) toast(race, r, 'Slipstream', 'cool', r.finished ? null : 'slip');
 
     const st = r.car || CARS[0];
     let vmax = (r.boost > 0 ? TUNE.vboost : TUNE.vmax) * st.top;
@@ -272,7 +276,7 @@ export function stepRace(race, inputs, dt) {
     const wall = hw + 3.8; // keeps the car's side off the barrier
     if (Math.abs(r.x) > wall) {
       r.x = Math.sign(r.x) * wall;
-      if (Math.abs(r.vl) > 2) { r.v *= 0.9; r.scrape = 0.4; }
+      if (Math.abs(r.vl) > 2) { r.v *= 0.9; r.scrape = 0.4; r.dirty = true; }
       r.vl = -r.vl * 0.3;
     }
     r.scrape = Math.max(0, r.scrape - dt);
@@ -285,6 +289,9 @@ export function stepRace(race, inputs, dt) {
       r.lastLap = lapTime;
       if (lapTime < r.bestLap) r.bestLap = lapTime;
       r.lapStart = race.t;
+      // A clean lap: on the road all the way, no wall and no wreck.
+      if (!r.dirty) toast(race, r, 'Clean lap!', 'good', 'clean');
+      r.dirty = false;
       if (lapIdx >= race.laps) {
         r.finished = true;
         r.finishTime = race.t;
@@ -337,7 +344,7 @@ function drift(race, r, inp, dt) {
   } else if (steer * r.drift < 0.2) { // let go of the wheel to cash in
     if (r.driftLevel) {
       r.boostT = Math.max(r.boostT, r.driftLevel === 2 ? 1.5 : 0.75);
-      toast(race, r, r.driftLevel === 2 ? 'Super drift!' : 'Drift boost!', r.driftLevel === 2 ? 'hot' : 'cool');
+      toast(race, r, r.driftLevel === 2 ? 'Super drift!' : 'Drift boost!', r.driftLevel === 2 ? 'hot' : 'cool', r.driftLevel === 2 ? 'super' : 'drift');
       if (r.driftLevel === 2 && r.nitro < TUNE.nitroMax && ++r.drifts % 3 === 0) { r.nitro++; toast(race, r, '+1 nitro', 'cool'); }
     }
     r.drift = 0; r.driftLevel = 0;
@@ -411,7 +418,7 @@ function takePickups(race, dt) {
       if (Math.abs(ds) < 2.6 && Math.abs(p.x - r.x) < 1.8) {
         if (p.type === 'fuel' && !r.human) continue;
         p.taken = p.type === 'coin' ? 8 : p.type === 'fuel' ? 6 : 12;
-        if (p.type === 'coin') { r.coins++; if (r.human) r.coinFlash = 0.3; }
+        if (p.type === 'coin') { if (!r.finished) r.coins++; if (r.human) r.coinFlash = 0.3; }
         else if (p.type === 'fuel') { r.fuel = Math.min(1, r.fuel + TUNE.can); toast(race, r, 'Fuel up!', 'good'); }
         else if (r.nitro < TUNE.nitroMax) { r.nitro++; toast(race, r, '+1 nitro', 'cool'); }
         break;

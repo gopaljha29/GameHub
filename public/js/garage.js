@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { makeCar, disposeCar, animateCar } from './car.js';
 import { BODIES, WHEELS, SPOILERS, FINISHES, RIDES, PAINTS, TUNES, TUNE_POINTS, TUNE_MAX, MAX_CUSTOM_CARS, newCar, cleanCar, raceCar } from './parts.js';
+import { lookOf } from './looks.js';
 import { call, currentPlayer } from './account.js';
 
 const $ = (s) => document.querySelector(s);
@@ -63,12 +64,14 @@ export function showroom(renderer) {
 
   const camera = new THREE.PerspectiveCamera(32, 1, 0.1, 100);
   let car = null, shown = '', spin = 0.6, drag = null, t = 0;
-  function setCar(look) {
-    const k = JSON.stringify(look);
+  let boost = 0;
+  function setCar(look, worn = []) {
+    boost = worn.some((id) => lookOf(id)?.slot === 'flame') ? 1 : 0; // a flame needs the nitro on
+    const k = JSON.stringify([look, worn]);
     if (k === shown) return;
     shown = k;
     if (car) { table.remove(car); disposeCar(car); }
-    car = makeCar(look);
+    car = makeCar(look, { worn });
     table.add(car);
   }
   // The menu covers part of the screen, so the car is centered in what is left.
@@ -85,7 +88,7 @@ export function showroom(renderer) {
     t += dt;
     if (!drag) spin += dt * 0.35;
     table.rotation.y = plate.rotation.y = spin;
-    if (car) animateCar(car, { speed: 0, steer: Math.sin(t * 0.8) * 0.6, boost: 0, roll: 0, pitch: 0, t, dt });
+    if (car) animateCar(car, { speed: 0, steer: Math.sin(t * 0.8) * 0.6, boost, roll: 0, pitch: 0, t, dt });
   }
   const canvas = renderer.domElement;
   for (const el of [canvas, ...document.querySelectorAll('.turn-area')]) {
@@ -99,9 +102,9 @@ export function showroom(renderer) {
 
 // ---------- car pictures ----------
 const pictures = new Map();
-export function carPicture(renderer, look) {
+export function carPicture(renderer, look, worn = []) {
   const { body, wheels, spoiler, finish, ride, paint, accent, rim } = look;
-  const k = [body, wheels, spoiler, finish, ride, paint, accent, rim].join();
+  const k = [body, wheels, spoiler, finish, ride, paint, accent, rim, ...worn].join();
   if (pictures.has(k)) return pictures.get(k);
   const { scene } = showroom(renderer);
   const studio = new THREE.Scene();
@@ -109,8 +112,10 @@ export function carPicture(renderer, look) {
   studio.environmentIntensity = 0.6;
   const sun = new THREE.DirectionalLight('#fff', 1.5);
   sun.position.set(4, 8, 5);
-  const car = makeCar(look);
-  car.rotation.y = 0.75;
+  const car = makeCar(look, { worn });
+  // Flames are seen from behind.
+  if (worn.some((id) => lookOf(id).slot === 'flame')) { car.rotation.y = 2.2; animateCar(car, { speed: 0, steer: 0, boost: 1, roll: 0, pitch: 0, t: 0, dt: 0 }); }
+  else car.rotation.y = 0.75;
   studio.add(sun, car);
   const cam = new THREE.PerspectiveCamera(19, 16 / 9, 0.1, 60);
   cam.position.set(0, 4, 14); cam.lookAt(0, 0.95, 0);

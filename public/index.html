@@ -33,14 +33,19 @@
   <section id="s-home" class="screen">
     <div class="home-shade"></div>
     <header class="brand"><span class="logo">◆</span> Couch Arcade</header>
-    <button class="btn small user-chip" id="btn-user" data-nav></button>
+    <div class="home-top"><span class="pill coin-pill rw" role="img"></span><button class="btn small user-chip" id="btn-user" data-nav></button></div>
     <div class="home-main">
       <div class="kicker">Featured game</div>
       <h1>Sunline Rush</h1>
       <p class="lede">Arcade racing from sunset beach to snowy pass. Build your own car, drift, boost and knock rivals off the road, alone or with friends on one screen.</p>
+      <button class="next rw" id="btn-next" data-nav></button>
       <div class="cta">
         <button class="btn primary default" id="btn-play" data-nav>Play local</button>
+        <button class="btn rw" id="btn-goals" data-nav>Goals</button>
         <button class="btn" id="btn-garage" data-nav>Garage</button>
+      </div>
+      <div class="cta more">
+        <button class="btn rw" id="btn-medals" data-nav>Medals</button>
         <button class="btn" id="btn-board" data-nav>Leaderboard</button>
         <button class="btn" id="btn-online" data-nav>Online room</button>
         <button class="btn ghost" id="btn-settings" data-nav>Settings</button>
@@ -116,7 +121,49 @@
         <button class="btn ghost" id="cars-back" data-nav data-back>Back</button>
         <button class="btn" id="cars-horn" data-nav>Horn</button>
         <button class="btn" id="cars-edit" data-nav>Edit car</button>
+        <button class="btn" id="cars-looks" data-nav>Looks</button>
         <button class="btn primary" id="cars-go" data-nav>Choose track</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Looks: try on, buy and put on -->
+  <section id="s-looks" class="screen">
+    <div class="turn-area"></div>
+    <div class="home-top"><span class="pill coin-pill" role="img"></span></div>
+    <div class="panel dock" id="looks-dock">
+      <div class="kicker">Garage, looks</div>
+      <h2 id="look-name" aria-live="polite"></h2>
+      <div class="tiles" id="look-tiles"></div>
+      <div class="panel-foot">
+        <button class="btn ghost" id="looks-back" data-nav data-back>Back</button>
+        <button class="btn primary" id="look-act" data-nav></button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Track medals -->
+  <section id="s-medals" class="screen">
+    <div class="panel sheet">
+      <div class="kicker">Track medals</div>
+      <h2 id="medals-title"></h2>
+      <div class="sheet-body" id="medals-list"></div>
+      <div class="panel-foot">
+        <button class="btn ghost" id="medals-back" data-nav data-back>Hub</button>
+        <button class="btn primary default" id="medals-race" data-nav></button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Goals and the weekly card -->
+  <section id="s-goals" class="screen">
+    <div class="panel sheet">
+      <div class="kicker">Goals</div>
+      <h2 id="goals-title"></h2>
+      <div class="sheet-body" id="goals-list"></div>
+      <div class="panel-foot">
+        <button class="btn ghost" id="goals-back" data-nav data-back>Hub</button>
+        <button class="btn primary default" id="goals-race" data-nav>Race</button>
       </div>
     </div>
   </section>
@@ -222,6 +269,8 @@
       <p class="note">High turns on glow, sharp shadows and smoothing. Fast is for older laptops. The game also lowers its resolution by itself if the frame rate drops.</p>
       <div class="set-row"><span>Sound</span><button class="btn small" id="sound-toggle" data-nav>Sound: on</button></div>
       <div class="set-row"><span>Screen</span><button class="btn small" id="fullscreen" data-nav>Full screen</button></div>
+      <div class="set-row"><span>Coins, goals and looks</span><button class="btn small" id="rewards-toggle" data-nav>Rewards: on</button></div>
+      <p class="note" id="rewards-note">Turning rewards off hides them and pays nothing. What you own stays yours for when you turn them on again.</p>
       <div class="set-row"><span>Tuk Turbo horn</span>
         <div class="horn-btns"><button class="btn small" id="horn-add" data-nav>Add my sounds</button><button class="btn small" id="horn-try" data-nav>Try</button><button class="btn small ghost" id="horn-clear" data-nav>Clear</button></div>
         <input type="file" id="horn-file" accept="audio/*" multiple hidden>
@@ -255,19 +304,32 @@
 
   <!-- Results -->
   <section id="s-results" class="screen">
-    <div class="panel wide">
+    <div class="panel sheet res">
       <div class="kicker" id="res-sub"></div>
       <h2 id="res-title">Results</h2>
+      <div class="sheet-body">
+      <p class="note rw" id="res-wait" role="status"></p>
+      <ul class="lines rw" id="res-lines" hidden></ul>
+      <div class="tot rw" id="res-total" hidden></div>
+      <button class="offer rw" id="res-easy" data-nav hidden></button>
+      <p class="note stop" id="res-stop" hidden>That is about an hour of racing. A good place to stop: your goals will wait for you.</p>
+      <button class="next rw" id="res-next" data-nav></button>
+      <p class="note" id="res-note"></p>
+      <p class="note" id="res-rank" role="status"></p>
+      <details id="res-all"><summary data-nav>All drivers</summary>
       <table id="res-table" class="times">
         <thead><tr><th>#</th><th>Driver</th><th>Time</th><th>Best lap</th><th>Coins</th><th id="res-last">Takedowns</th></tr></thead>
         <tbody></tbody>
       </table>
-      <p class="note" id="res-note"></p>
-      <p class="note" id="res-rank" role="status"></p>
+      </details>
+      <div class="cta more">
+        <button class="btn small" id="res-board" data-nav>Leaderboard</button>
+        <button class="btn small" id="res-tracks" data-nav>Change track</button>
+      </div>
+      </div>
       <div class="panel-foot">
         <button class="btn ghost" id="res-hub" data-nav data-back>Hub</button>
-        <button class="btn" id="res-board" data-nav>Leaderboard</button>
-        <button class="btn" id="res-tracks" data-nav>Change track</button>
+        <button class="btn rw" id="res-garage" data-nav>Garage</button>
         <button class="btn primary default" id="res-again" data-nav>Race again</button>
       </div>
     </div>

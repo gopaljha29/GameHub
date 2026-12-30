@@ -1,6 +1,7 @@
 // Player profiles and the leaderboard: talks to the server's /api and draws those screens.
 import { TRACKS, CARS } from './tracks.js';
 import { ordinal, formatTime } from './race.js';
+import { willMoveGuest } from './rewards.js';
 
 const $ = (s) => document.querySelector(s);
 let me = null;
@@ -165,44 +166,50 @@ export const screens = { auth: renderAuth, account: renderAccount, board: render
 
 // ---------- races ----------
 // Asks for a ticket when a race starts. Resolves to null when the time cannot count.
-export function startTicket(track, laps) {
+export function startTicket(track, laps, mode, difficulty) {
   if (!me) return Promise.resolve(null);
-  return call('race/start', { track, laps }).then((r) => r.ticket, () => null);
+  return call('race/start', { track, laps, mode, difficulty }).then((r) => r.ticket, () => null);
 }
 
-export async function finishRace(ticket, racer, s) {
+// Returns the server's answer, with what the race paid, or null.
+export async function finishRace(ticket, racer, s, players) {
   const out = $('#res-rank');
   const say = (text) => { if (out.dataset.race === key) out.textContent = text; };
   const key = (out.dataset.race = String(Math.random()));
-  if (!ticket) { say('Sign in before a race to put your time on the leaderboard.'); return; }
+  if (!ticket) { say('Sign in before a race to put your time on the leaderboard.'); return null; }
   say('Saving your time…');
   const id = await ticket;
-  if (!id) { say(me ? 'This time was not saved: the server could not be reached at the start.' : 'Sign in before a race to put your time on the leaderboard.'); return; }
+  if (!id) { say(me ? 'This time was not saved: the server could not be reached at the start.' : 'Sign in before a race to put your time on the leaderboard.'); return null; }
   try {
     const r = await call('race/finish', {
-      ticket: id, car: racer.car.id,
+      ticket: id, car: racer.car.id, players,
       timeMs: Math.round(racer.finishTime * 1000), lapMs: Math.round(racer.bestLap * 1000),
     });
     const place = `${ordinal(r.rank)} of ${r.of} on the leaderboard`;
     say(r.best ? `New personal best! You're ${place} for ${s.def.name}, ${s.race.laps} laps.`
       : `Time saved. Your best still stands: ${place} for ${s.def.name}, ${s.race.laps} laps.`);
-  } catch (e) { say(e.message); }
+    return r;
+  } catch (e) { say(e.message); return null; }
 }
 
 // Endurance: one ticket for the whole run, and every cleared stage is saved as it happens.
-export function startEndurance() {
-  return me ? call('endurance/start', {}).then((r) => r.ticket, () => null) : Promise.resolve(null);
+export function startEndurance(split) {
+  return me ? call('endurance/start', { split }).then((r) => r.ticket, () => null) : Promise.resolve(null);
 }
-export async function saveStage(ticket, track, racer) {
+export function startTour(difficulty) {
+  return me ? call('tour/start', { difficulty }).then((r) => r.ticket, () => null) : Promise.resolve(null);
+}
+export async function saveStage(ticket, track, racer, players) {
   const out = $('#res-rank');
   const key = (out.dataset.race = String(Math.random()));
   const say = (text) => { if (out.dataset.race === key) out.textContent = text; };
   const id = await ticket;
-  if (!id) { say(me ? 'This run is not being saved: the server could not be reached at the start.' : 'Sign in before a run to put it on the endurance leaderboard.'); return; }
+  if (!id) { say(me ? 'This run is not being saved: the server could not be reached at the start.' : 'Sign in before a run to put it on the endurance leaderboard.'); return null; }
   try {
-    const r = await call('endurance/stage', { ticket: id, track, car: racer.car.id, timeMs: Math.round(racer.finishTime * 1000) });
-    say(`${r.stages} stage${r.stages === 1 ? '' : 's'} saved. Your best run is ${ordinal(r.rank)} of ${r.of} on the leaderboard.`);
-  } catch (e) { say(e.message); }
+    const r = await call('endurance/stage', { ticket: id, track, car: racer.car.id, players, timeMs: Math.round(racer.finishTime * 1000) });
+    if (r.rank) say(`${r.stages} stage${r.stages === 1 ? '' : 's'} saved. Your best run is ${ordinal(r.rank)} of ${r.of} on the leaderboard.`);
+    return r;
+  } catch (e) { say(e.message); return null; }
 }
 
 // ---------- boot ----------
@@ -226,7 +233,9 @@ export async function initAccount(showScreen) {
   onSubmit('#auth-form', '#auth-msg', async () => {
     const body = { username: $('#auth-name').value, password: $('#auth-pass').value };
     if (mode === 'register') body.avatar = picked;
-    setMe((await call(mode, body)).user);
+    const { user } = await call(mode, body);
+    if (mode === 'register') willMoveGuest(user.username); // what a guest earned comes along
+    setMe(user);
     $('#auth-form').reset();
     show('home');
   });

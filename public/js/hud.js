@@ -1,5 +1,6 @@
 // Glass heads-up display for each player's part of the screen.
 import { ordinal, formatTime, TUNE } from './race.js';
+import { SKILLS } from './rewards-rules.js';
 
 const ARC = 251; // length of the gauge arc path
 
@@ -124,6 +125,8 @@ export function updateHud(h, race, r, mini, dt, extra) {
     if (h.shownEvents.has(e)) continue;
     h.shownEvents.add(e);
     const n = el('div', `toast ${e.kind}`, e.text);
+    const paid = extra?.pays && e.feat && SKILLS[e.feat][0];
+    if (paid) n.append(el('div', 'toast-coins', `<span class="coin-dot"></span>+${paid}`));
     h.toasts.appendChild(n);
     setTimeout(() => n.remove(), 2000);
     while (h.toasts.children.length > 3) h.toasts.firstChild.remove();

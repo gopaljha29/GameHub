@@ -1,6 +1,6 @@
 {
   "name": "sunline-rush",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "private": true,
   "type": "module",
   "engines": { "node": ">=22.13" },
@@ -8,6 +8,8 @@
     "start": "node server.js",
     "test": "node --test",
     "avatars": "node tools/make-avatars.js",
-    "reset-password": "node tools/reset-password.js"
+    "reset-password": "node tools/reset-password.js",
+    "medal-times": "node tools/medal-times.js",
+    "measures": "node tools/measures.js"
   }
 }

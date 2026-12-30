@@ -1,6 +1,7 @@
 // Game modes: what a race is part of, and what happens after it. No drawing here.
 import { TRACKS, SERIES_LAPS } from './tracks.js';
 import { DIFFICULTY, makeRivals } from './race.js';
+import { POINTS } from './rewards-rules.js';
 
 export const MODES = [
   { id: 'race', name: 'Quick race', blurb: 'One track, seven rivals. Your time goes on the leaderboard.', pick: true },
@@ -8,7 +9,7 @@ export const MODES = [
   { id: 'endurance', name: 'Endurance', blurb: 'Race after race on limited fuel. Miss the cut or run dry and it ends.' },
   { id: 'trial', name: 'Time trial', blurb: 'Just you, the clock and the ghost of your best run.', pick: true },
 ];
-export const POINTS = [10, 8, 6, 5, 4, 3, 2, 1];
+export { POINTS };
 const TOUR_RACES = 4;
 
 // Worst place that still goes through to the next endurance stage (stages count from 1).
@@ -49,7 +50,7 @@ export function finishStage(run, standings) {
     if (!run.over) run.stage++;
     const table = Object.entries(run.points).sort((a, b) => b[1] - a[1]);
     const rank = Math.min(...humans.map((h) => table.findIndex(([n]) => n === h.name))) + 1;
-    return { title: run.over ? (rank === 1 ? `${table[0][0]} wins the cup!` : `Cup finished in place ${rank}`) : `Race ${run.stage - 1} of ${run.tracks.length} done`, table };
+    return { title: run.over ? (rank === 1 ? `${table[0][0]} wins the cup!` : `Cup finished in place ${rank}`) : `Race ${run.stage - 1} of ${run.tracks.length} done`, table, rank: run.over ? rank : 0 };
   }
   if (run.mode === 'endurance') {
     const cut = cutFor(run.stage);

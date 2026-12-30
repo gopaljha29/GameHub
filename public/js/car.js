@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { carKit, tagGeometry, PART } from './models.js';
+import { wornLooks, dress } from './paintwork.js';
 
 const FINISH = { gloss: [0.32, 0.15, 1], metal: [0.24, 0.85, 1], matte: [0.75, 0, 0] }; // roughness, metalness, clearcoat
 const RIDE = { low: -0.1, normal: 0, high: 0.16 };
@@ -90,15 +91,31 @@ function sharedParts() {
   return shared;
 }
 
+// Where the roof and doors are, for the stickers. Worked out once from the shape.
+function places(body) {
+  if (body.door) return;
+  const p = body.geometry.attributes.position, n = body.geometry.attributes.normal;
+  const roof = [0, 0, 0], y0 = 0.62, height = body.height ?? 1.4;
+  for (let i = 0; i < p.count; i++) if (n.getY(i) > 0.9 && p.getY(i) > height - 0.2 && Math.abs(p.getX(i)) < 0.9) { roof[0]++; roof[1] += p.getY(i); roof[2] += p.getZ(i); }
+  const wz = body.wheels.filter(Boolean).map((w) => w.z);
+  body.roof = { y: roof[0] ? roof[1] / roof[0] : height, z: roof[0] ? roof[2] / roof[0] : 0 };
+  body.door = { y: y0 + 0.08, z: (Math.max(...wz) + Math.min(...wz)) / 2 };
+}
+
 // look: { body, wheels, spoiler, finish, ride, paint, accent, rim }
-export function makeCar(look, { glow = null } = {}) {
+// worn: ids from looks.js. They change only how the car is drawn.
+export function makeCar(look, { glow = null, worn } = {}) {
   const kit = carKit(), g = sharedParts();
   const isTuk = look.body === 'tuk';
   const body = isTuk ? tukBody() : kit.bodies[look.body];
   const car = new THREE.Group();
   const tilt = new THREE.Group(); // body roll and pitch live here
   car.add(tilt);
-  const mat = carMaterial(look);
+  const style = wornLooks(worn);
+  places(body);
+  const mat = carMaterial(style.rims ? { ...look, rim: style.rims.colors[0] } : look);
+  dress(mat, style, body);
+  if (style.glow) glow = style.glow.colors[0];
   const ride = RIDE[look.ride] || 0;
 
   const shell = new THREE.Mesh(body.geometry, mat);
@@ -125,8 +142,14 @@ export function makeCar(look, { glow = null } = {}) {
     return w;
   });
 
+  let flameMat = g.flameMat;
+  if (style.flame) {
+    flameMat = g.flameMat.clone();
+    flameMat.userData = {};
+    flameMat.color.set(style.flame.colors[0]).multiplyScalar(2.6).addScalar(0.25);
+  }
   const flames = [-0.35, 0.35].map((x) => {
-    const f = new THREE.Mesh(g.flame, g.flameMat);
+    const f = new THREE.Mesh(g.flame, flameMat);
     f.position.set(x, 0.5 + ride, body.tail - 0.05);
     f.visible = false;
     tilt.add(f);
@@ -139,7 +162,7 @@ export function makeCar(look, { glow = null } = {}) {
   shadow.renderOrder = 2;
   car.add(shadow);
   if (glow) {
-    const gl = new THREE.Mesh(g.plane, new THREE.MeshBasicMaterial({ color: glow, map: g.glowTex, transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false }));
+    const gl = new THREE.Mesh(g.plane, new THREE.MeshBasicMaterial({ color: glow, map: g.glowTex, transparent: true, opacity: style.glow ? 0.95 : 0.5, blending: THREE.AdditiveBlending, depthWrite: false }));
     gl.scale.set(4.4, 1, 7.4);
     gl.position.y = 0.08;
     gl.renderOrder = 3;
