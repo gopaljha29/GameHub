@@ -14,7 +14,7 @@ import { garage, loadGarage, showroom, carPicture, openBuilder, draftCar, bindBu
 import * as input from './input.js';
 import * as sfx from './audio.js';
 import { initAccount, screens as accountScreens, currentPlayer, onUser, startTicket, finishRace, startEndurance, startTour, saveStage, openBoard, call } from './account.js';
-import { initRewards, screens as rewardScreens, loadRewards, rewardsOn, wornNow, lookPreview, openLooks, playersOf, guestRace, guestEvent, setRewards, showEarned, raced, switchRewards } from './rewards.js';
+import { initRewards, screens as rewardScreens, loadRewards, rewardsOn, wornNow, lookPreview, openLooks, drawTiles, playersOf, guestRace, guestEvent, setRewards, showEarned, raced, switchRewards } from './rewards.js';
 import { SKILL_MODES } from './rewards-rules.js';
 import { createHud, layoutHud, updateHud, makeMiniMap } from './hud.js';
 
@@ -301,7 +301,7 @@ function renderViews(s, dt) {
 }
 function renderShowroom(dt) {
   const room = showroom(renderer), p = pickingPlayer();
-  if (app.screen === 'looks') room.setCar(myCar(), lookPreview());
+  if (app.screen === 'looks') { drawTiles(); room.setCar(myCar(), lookPreview()); }
   else room.setCar(app.screen === 'build' ? draftCar() : { ...p.car, paint: p.color }, app.screen === 'cars' && p.index === 0 ? wornNow() : []);
   room.update(dt);
   Object.assign(roomView, { camera: room.camera, scene: room.scene });

@@ -95,14 +95,24 @@ function sharedParts() {
 function places(body) {
   if (body.door) return;
   const p = body.geometry.attributes.position, n = body.geometry.attributes.normal;
-  const roof = [0, 0, 0], y0 = 0.62, height = body.height ?? 1.4;
+  const roof = [0, 0, 0], height = body.height ?? 1.4;
   for (let i = 0; i < p.count; i++) if (n.getY(i) > 0.9 && p.getY(i) > height - 0.2 && Math.abs(p.getX(i)) < 0.9) { roof[0]++; roof[1] += p.getY(i); roof[2] += p.getZ(i); }
-  const wz = body.wheels.filter(Boolean).map((w) => w.z);
   body.roof = { y: roof[0] ? roof[1] / roof[0] : height, z: roof[0] ? roof[2] / roof[0] : 0 };
-  body.door = { y: y0 + 0.08, z: (Math.max(...wz) + Math.min(...wz)) / 2 };
+  // The middle of the painted side between the wheels.
+  const wz = body.wheels.filter(Boolean).map((w) => w.z), from = Math.min(...wz) + 0.35, to = Math.max(...wz) - 0.35;
+  const uv = body.geometry.attributes.uv, ix = body.geometry.index, v = [0, 1, 2].map(() => new THREE.Vector3());
+  let area = 0, y = 0, z = 0;
+  for (let i = 0; i < (ix ? ix.count : p.count); i += 3) {
+    const at = [0, 1, 2].map((k) => (ix ? ix.getX(i + k) : i + k));
+    if (uv.getX(at[0]) >= 0.125 || Math.abs(n.getX(at[0])) < 0.55) continue;
+    at.forEach((k, j) => v[j].fromBufferAttribute(p, k));
+    const my = (v[0].y + v[1].y + v[2].y) / 3, mz = (v[0].z + v[1].z + v[2].z) / 3;
+    if (mz < from || mz > to || Math.abs(v[0].x) < body.width * 0.25) continue;
+    const A = v[1].clone().sub(v[0]).cross(v[2].clone().sub(v[0])).length();
+    area += A; y += A * my; z += A * mz;
+  }
+  body.door = area ? { y: y / area, z: z / area } : { y: 0.7, z: (from + to) / 2 };
 }
-
-// look: { body, wheels, spoiler, finish, ride, paint, accent, rim }
 // worn: ids from looks.js. They change only how the car is drawn.
 export function makeCar(look, { glow = null, worn } = {}) {
   const kit = carKit(), g = sharedParts();
@@ -146,7 +156,7 @@ export function makeCar(look, { glow = null, worn } = {}) {
   if (style.flame) {
     flameMat = g.flameMat.clone();
     flameMat.userData = {};
-    flameMat.color.set(style.flame.colors[0]).multiplyScalar(2.6).addScalar(0.25);
+    flameMat.color.set(style.flame.colors[0]).multiplyScalar(1.5);
   }
   const flames = [-0.35, 0.35].map((x) => {
     const f = new THREE.Mesh(g.flame, flameMat);

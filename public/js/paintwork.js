@@ -66,7 +66,7 @@ vec3 carLook(vec3 base, float part){
     else { m = float(top && x < .33); s = P.x > .11 ? uStripeC[0] : P.x > -.11 ? uStripeC[1] : uStripeC[2]; }
     c = mix(c, s, m);
   }
-  if (uDecal > .5 && part < 2.) { // on both doors, and on the roof for the driver behind
+  if (uDecal > .5 && part < 7.) { // on both doors, and on the roof for the driver behind
     vec2 u = vec2(-9.);
     if (side) u = vec2((uSide.x - P.z) * sign(N.x), P.y - uSide.y) / .62 + .5;
     else if (N.y > .75 && P.y > uBox.w - .22) u = vec2(-P.x, P.z - uBox.z) / .95 + .5;

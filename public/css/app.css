@@ -129,7 +129,7 @@ p { color: var(--dim); line-height: 1.5; }
 
 /* ---------- in-race HUD ---------- */
 #hudroot { position: fixed; inset: 0; pointer-events: none; }
-body:not([data-screen="race"]):not([data-screen="pause"]):not([data-screen="results"]) #hudroot { display: none; }
+body:not([data-screen="race"]):not([data-screen="pause"]) #hudroot { display: none; }
 .hud { position: absolute; overflow: hidden; --u: 1px; font-variant-numeric: tabular-nums; }
 .hud.small { --u: .72px; }
 .hud + .hud { box-shadow: inset 2px 0 0 rgba(0,0,0,.5), inset 0 2px 0 rgba(0,0,0,.5); }
@@ -398,7 +398,11 @@ button[hidden] { display: none !important; }
 .tile em.own { color: var(--cool); }
 .tile.sel { border-color: var(--cool); box-shadow: 0 0 0 2px var(--cool); }
 #look-act:disabled { opacity: .55; cursor: default; }
-@media (min-width: 701px) { .tiles { grid-template-columns: repeat(5, minmax(0, 1fr)); } #looks-dock { height: 48%; } }
+@media (min-width: 701px) { /* beside the car */
+  #s-looks { align-items: stretch; justify-content: flex-end; }
+  #looks-dock { width: min(460px, 52vw); height: 100%; max-height: none; border-radius: 24px 0 0 24px; }
+  #s-looks .home-top { right: auto; left: 24px; }
+}
 
 .trk { display: grid; grid-template-columns: 76px minmax(0, 1fr) auto; gap: 11px; align-items: center; padding: 8px 0; border-top: 1px solid rgba(255,255,255,.1); line-height: 1.3; }
 .trk img { width: 76px; height: 48px; object-fit: cover; border-radius: 9px; display: block; }
@@ -431,3 +435,17 @@ button[hidden] { display: none !important; }
   #hub-toast { width: calc(100vw - 40px); bottom: auto; top: 72px; text-align: center; }
 }
 @media (prefers-reduced-motion: reduce) { .lines li { animation: none; } .bar i { transition: none; } }
+@media (max-width: 700px) { #cars-go { flex: 1 1 auto; } #s-settings button { min-height: 44px; } }
+/* Wide but low windows: laptops, and phones held sideways. */
+@media (min-width: 701px) and (max-height: 800px) {
+  body:not(.no-rewards) .feature-row { display: none; }
+}
+@media (max-height: 500px) {
+  .lede, .feature-row, #s-home .kicker, #s-home .games { display: none !important; }
+  #s-home .home-main { width: calc(100% - 40px); max-width: none; margin: 0 20px; padding: 0; }
+  #s-home h1 { font-size: 38px; margin: 0 0 8px; }
+  #s-home .cta { gap: 8px; margin: 8px 0; }
+  #s-home .cta.more { margin-top: 0; }
+  #s-home .cta .btn { min-height: 44px; padding: 8px 14px; font-size: 15px; }
+  .home-main .next { padding: 8px 14px; }
+}

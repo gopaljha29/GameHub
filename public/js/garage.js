@@ -117,8 +117,10 @@ export function carPicture(renderer, look, worn = []) {
   if (worn.some((id) => lookOf(id).slot === 'flame')) { car.rotation.y = 2.2; animateCar(car, { speed: 0, steer: 0, boost: 1, roll: 0, pitch: 0, t: 0, dt: 0 }); }
   else car.rotation.y = 0.75;
   studio.add(sun, car);
-  const cam = new THREE.PerspectiveCamera(19, 16 / 9, 0.1, 60);
-  cam.position.set(0, 4, 14); cam.lookAt(0, 0.95, 0);
+  if (car.rotation.y === 2.2) car.position.x = 0.7;
+  // A look fills its small tile, seen a little from above.
+  const cam = new THREE.PerspectiveCamera(worn.length ? 13.5 : 19, 16 / 9, 0.1, 60);
+  cam.position.set(0, worn.length ? 6.5 : 4, 14); cam.lookAt(0, 0.95, 0);
   // Draw on the game canvas at picture size and copy it before the next frame.
   const w = 288, h = 162, pr = renderer.getPixelRatio(), size = renderer.getSize(new THREE.Vector2());
   const tone = renderer.toneMapping, clear = renderer.getClearColor(new THREE.Color());

@@ -151,7 +151,12 @@ export function lookPreview() {
   return [...worn.filter((id) => lookOf(id).slot !== l.slot), l.id];
 }
 const HOW = (l) => (l.gift ? 'A gift, not for sale' : l.stage ? `Clear endurance stage ${l.stage}` : `Win a cup on ${l.cup[0].toUpperCase() + l.cup.slice(1)}`);
-let pictures = 0;
+// Pictures are drawn a few at a time, so opening the garage does not stall a phone.
+// main.js calls this before it draws the frame, because they share its canvas.
+let todo = [];
+export function drawTiles() {
+  for (const b of todo.splice(0, 2)) b.firstChild.src = app.picture([b.dataset.look]);
+}
 function renderLooks() {
   if (!now) return;
   const k = openLook(), l = lookOf(k), own = k in now.looks, on = own && now.looks[k];
@@ -178,14 +183,7 @@ function renderLooks() {
     b.lastChild.className = mine ? 'own' : '';
     b.lastChild.innerHTML = mine ? (now.looks[x.id] ? 'On your car' : 'Yours') : x.price ? coin + x.price : x.gift ? 'Gift' : x.stage ? `Stage ${x.stage}` : 'Cup';
   }
-  // Pictures are drawn a few at a time, so opening the garage does not stall a phone.
-  const run = ++pictures, todo = [...root.children];
-  const some = () => {
-    if (run !== pictures) return;
-    for (const b of todo.splice(0, 2)) b.firstChild.src = app.picture([b.dataset.look]);
-    if (todo.length) requestAnimationFrame(some);
-  };
-  some();
+  todo = [...root.children];
 }
 async function act() {
   const k = openLook(), own = k in now.looks;
@@ -248,7 +246,7 @@ export function initRewards(hooks) {
   on('#res-next', () => openLooks('results'));
   on('#btn-goals', () => app.show('goals'));
   on('#btn-medals', () => app.show('medals'));
-  on('#looks-back', () => { pictures++; app.show(back); });
+  on('#looks-back', () => app.show(back));
   on('#look-act', act);
   on('#look-tiles', (e) => {
     const b = e.target.closest('[data-look]');
