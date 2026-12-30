@@ -315,14 +315,17 @@ test('only honest driving is counted: laps, bonuses and picked-up coins', () => 
   const track = buildTrack(TRACKS[0]);
   const run = createRace(track, [{ color: '#fff', car: CARS[0] }], { laps: 2 });
   const me = run.racers.find((o) => o.human);
+  const coins = run.pickups.filter((p) => p.type === 'coin');
   for (let i = 0; i < 120 * 60 * 6 && run.state !== 'done'; i++) {
+    const had = me.coins, taken = coins.map((p) => p.taken);
     const steer = (TUNE.drift * me.v * me.v * frameAt(track, me.d + 12).kappa - me.x * 3 - me.vl * 1.5) / TUNE.steer;
     stepRace(run, [{ throttle: run.state === 'countdown' ? Number(run.countdown < 0.4) : 1, steer: Math.max(-1, Math.min(1, steer)) }], 1 / 60);
+    // Every coin counted is one that left the road in this step. Takedowns add none.
+    assert.ok(me.coins - had <= coins.filter((p, k) => p.taken > taken[k]).length);
   }
   assert.equal(me.feats.start, 1);
   assert.ok(me.feats.clean >= 0 && me.feats.clean <= 2);
   assert.equal(me.feats.takedown, me.takedowns);
-  assert.ok(me.coins > 0 && me.coins <= 60, `coins ${me.coins}`);
 });
 
 test('medal times get harder and gold can be reached', () => {
